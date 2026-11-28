@@ -42,7 +42,26 @@ Roles:
 - The Windows Firewall rule the installer adds is per program, so the port needs
   no extra rule.
 
-## Setup (run as admin on an installed Timedesk)
+## Setup in the app (no commands)
+
+1. On the staff timer PC: Settings > Security > Shop > **Make this the timer PC**.
+2. The timer PC's home page lists the Timedesk PCs on the LAN under "On your LAN,
+   not in your shop yet". Open the shop server once with its **permanent
+   password**.
+3. Timedesk asks **"Add this PC to your shop?"**. Choose **Add to shop**. The
+   timer PC hands the server the shop public key over that encrypted,
+   password-checked session.
+4. The server moves to "Shop PCs" and opens without a password from then on.
+
+The server only accepts this from a session that logged in with its permanent
+password over an encrypted connection, so being let in once by a click or a
+one-time password can't be turned into lasting passwordless access. Choosing
+"Don't add" stops the question for that PC on this timer PC.
+
+Settings > Security > Shop also has "Stop being the timer PC" and "Remove from
+shop".
+
+## Setup with commands (mass installs; run as admin on an installed Timedesk)
 
 On the staff timer PC:
 

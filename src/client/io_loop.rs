@@ -1770,6 +1770,15 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                         }
                         self.handler.handle_peer_info(pi);
+                        // A Timedesk PC on the LAN opened with its password from
+                        // a shop timer PC: offer to add it to the shop.
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                        if self.handler.is_default()
+                            && !self.handler.lc.read().unwrap().shop_login
+                            && crate::lan::shop_pair_candidate(&self.handler.get_id())
+                        {
+                            self.handler.msgbox("shop-pair-ask", "Add to shop", "", "");
+                        }
                         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
                         self.check_clipboard_file_context();
                         if self.handler.is_default() {
@@ -2351,6 +2360,20 @@ impl<T: InvokeUiSession> Remote<T> {
                                 s.cursor_embedded,
                                 scale,
                             );
+                        }
+                    }
+                    Some(misc::Union::ShopPairResult(err)) => {
+                        if err.is_empty() {
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            crate::lan::add_shop_peer(&self.handler.get_id());
+                            self.handler.msgbox(
+                                "custom-nocancel-info",
+                                "Added to shop",
+                                "This PC is now in your shop. Next time it opens without a password.",
+                                "",
+                            );
+                        } else {
+                            self.handler.msgbox("custom-nocancel-error", "Add to shop", &err, "");
                         }
                     }
                     Some(misc::Union::CloseReason(c)) => {

@@ -398,9 +398,59 @@ fn pin_shop_stations(found: &[String]) {
     }
     if changed {
         LocalConfig::set_option(shop::OPTION_SHOP_PEERS.to_owned(), known.join(","));
+        // Redraw the home page: Shop PCs, and Recent without them.
         #[cfg(feature = "flutter")]
-        crate::flutter_ffi::main_load_recent_peers();
+        {
+            crate::flutter_ffi::main_load_lan_peers();
+            crate::flutter_ffi::main_load_recent_peers();
+        }
     }
+}
+
+/// Local option: IDs of LAN PCs the owner said not to add to the shop, so
+/// they aren't asked about again.
+const OPTION_SHOP_DECLINED: &str = "timedesk-shop-declined";
+
+/// The shop public key, for a timer PC to hand to a PC it adds to the shop.
+/// Empty on any machine that isn't a shop timer PC.
+pub fn shop_public_key() -> String {
+    if Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        return String::new();
+    }
+    Config::get_option(shop::OPTION_SHOP_PUBLIC_KEY)
+}
+
+/// True when this timer PC should offer to add `peer_id` to its shop: it's a
+/// Timedesk PC found on the LAN that isn't in the shop yet and that the owner
+/// hasn't already said no to.
+pub fn shop_pair_candidate(peer_id: &str) -> bool {
+    if shop_public_key().is_empty() {
+        return false;
+    }
+    let id = peer_id.to_owned();
+    if shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS)).contains(&id)
+        || shop::parse_peer_list(&LocalConfig::get_option(OPTION_SHOP_DECLINED)).contains(&id)
+    {
+        return false;
+    }
+    config::LanPeers::load()
+        .peers
+        .iter()
+        .any(|p| p.id == peer_id)
+}
+
+/// Remembers that the owner doesn't want `peer_id` in the shop.
+pub fn decline_shop_pair(peer_id: &str) {
+    let mut declined = shop::parse_peer_list(&LocalConfig::get_option(OPTION_SHOP_DECLINED));
+    if !declined.iter().any(|x| x == peer_id) {
+        declined.push(peer_id.to_owned());
+        LocalConfig::set_option(OPTION_SHOP_DECLINED.to_owned(), declined.join(","));
+    }
+}
+
+/// Records `peer_id` as a shop PC after it agreed to join the shop.
+pub fn add_shop_peer(peer_id: &str) {
+    pin_shop_stations(&[peer_id.to_owned()]);
 }
 
 /// IDs of this shop's stations found on the LAN; empty on any machine that

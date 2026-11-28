@@ -2898,6 +2898,8 @@ struct ConnToken {
 /// Login config handler for [`Client`].
 #[derive(Default)]
 pub struct LoginConfigHandler {
+    /// This session logged in with the shop's signed login (`base::shop`).
+    pub shop_login: bool,
     id: String,
     pub conn_type: ConnType,
     pub is_terminal_admin: bool,
@@ -3983,6 +3985,18 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    /// Asks the remote PC to join this timer PC's shop (`base::shop`).
+    pub fn shop_pair(&self, public_key: String) -> Message {
+        let mut misc = Misc::new();
+        misc.set_shop_pair(ShopPair {
+            public_key,
+            ..Default::default()
+        });
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        msg_out
+    }
+
     pub fn restart_remote_device(&self) -> Message {
         let mut misc = Misc::new();
         misc.set_restart_remote_device(true);
@@ -4810,6 +4824,7 @@ pub async fn handle_hash(
     if let Some(shop_login) = shop_login {
         log::info!("Logging in to shop station with the shop key");
         lc.write().unwrap().password_source = Default::default();
+        lc.write().unwrap().shop_login = true;
         if let Err(error) = send_login(
             lc.clone(),
             String::new(),
@@ -4976,6 +4991,7 @@ pub async fn handle_login_from_ui(
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> ResultType<()> {
+    lc.write().unwrap().shop_login = false;
     let mut hash_password = if password.is_empty() {
         let mut password2 = lc.read().unwrap().password.clone();
         if password2.is_empty() {

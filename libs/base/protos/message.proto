@@ -872,8 +872,16 @@ message Misc {
     // is rebuilt, and held again, the next time it is shown, before any connection names it
     // by id again, so the shape just selected is always there to give.
     uint64 request_cursor_data = 39;
+    // Timedesk (high numbers stay clear of upstream): a shop timer PC asks this
+    // PC to join its shop, see `base::shop`. Only honoured on an encrypted
+    // session that logged in with this PC's permanent password.
+    ShopPair shop_pair = 1001;
+    // Timedesk: the answer to shop_pair, empty when it worked.
+    string shop_pair_result = 1002;
   }
 }
+
+message ShopPair { string public_key = 1; }
 
 message VoiceCallRequest {
   int64 req_timestamp = 1;

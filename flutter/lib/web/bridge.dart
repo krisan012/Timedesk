@@ -1375,6 +1375,24 @@ class RustdeskImpl {
         () => js.context.callMethod('setByName', ['send_mouse', msg]));
   }
 
+  // Shop pairing is desktop only.
+  Future<void> sessionShopPair(
+      {required UuidValue sessionId, required bool accept, dynamic hint}) {
+    return Future.value();
+  }
+
+  String mainShopRole({dynamic hint}) {
+    return '';
+  }
+
+  Future<String> mainShopMakeTimer({dynamic hint}) {
+    return Future.value('');
+  }
+
+  Future<void> mainShopLeave({dynamic hint}) {
+    return Future.value();
+  }
+
   Future<void> sessionRestartRemoteDevice(
       {required UuidValue sessionId, dynamic hint}) {
     return Future(() => js.context.callMethod('setByName', ['restart']));

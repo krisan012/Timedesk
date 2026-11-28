@@ -1210,6 +1210,46 @@ pub fn main_is_using_public_server() -> bool {
     crate::using_public_server()
 }
 
+/// This PC's place in shop pairing (`base::shop`): "timer", "managed" or "".
+pub fn main_shop_role() -> SyncReturn<String> {
+    let role = if !get_option(base::shop::OPTION_SHOP_SECRET_KEY.to_owned()).is_empty() {
+        "timer"
+    } else if !get_option(base::shop::OPTION_SHOP_PUBLIC_KEY.to_owned()).is_empty() {
+        "managed"
+    } else {
+        ""
+    };
+    SyncReturn(role.to_owned())
+}
+
+fn shop_apply_options(options: Vec<(&'static str, String)>) {
+    for (k, v) in options {
+        // Through the service, and into this process at once so the LAN scan
+        // and the login code see it without waiting for the next sync.
+        set_option(k.to_owned(), v.clone());
+        config::Config::set_option(k.to_owned(), v);
+    }
+}
+
+/// Makes this PC the shop's timer PC with a new shop key.
+pub fn main_shop_make_timer() -> String {
+    let (_, sk) = base::shop::generate_keypair();
+    match base::shop::server_options(&sk) {
+        Ok(options) => {
+            shop_apply_options(options);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            crate::lan::start_shop_discovery();
+            String::new()
+        }
+        Err(err) => err,
+    }
+}
+
+/// Takes this PC out of shop pairing, whichever side it is on.
+pub fn main_shop_leave() {
+    shop_apply_options(base::shop::clear_options());
+}
+
 pub fn main_discover() {
     discover();
 }
@@ -2102,6 +2142,12 @@ pub fn session_send_mouse(session_id: SessionID, msg: String) {
         if let Some(session) = sessions::get_session_by_session_id(&session_id) {
             session.send_mouse(mask, x, y, alt, ctrl, shift, command);
         }
+    }
+}
+
+pub fn session_shop_pair(session_id: SessionID, accept: bool) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.shop_pair(accept);
     }
 }
 

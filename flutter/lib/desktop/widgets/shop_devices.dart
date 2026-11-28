@@ -34,44 +34,63 @@ class _ShopDevicesState extends State<ShopDevices> {
       .where((e) => e.isNotEmpty)
       .toSet();
 
+  Widget _label(String text, Color color) => Text(translate(text).toUpperCase(),
+          style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.9,
+              color: color))
+      .marginOnly(bottom: 10);
+
+  // Sizes match the Recent devices grid.
+  Widget _grid(List<Peer> peers) => Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: peers
+            .map((p) => SizedBox(
+                width: 220, height: 140, child: DiscoveredPeerCard(peer: p)))
+            .toList(),
+      );
+
   @override
   Widget build(BuildContext context) {
     final hint = Theme.of(context).hintColor;
     return ChangeNotifierProvider.value(
       value: gFFI.lanPeersModel,
       child: Consumer<Peers>(builder: (context, model, _) {
+        final isTimer = bind.mainShopRole() == 'timer';
         final ids = _shopIds();
-        final peers = model.peers.where((p) => ids.contains(p.id)).toList();
-        if (peers.isEmpty) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(translate('Shop PCs').toUpperCase(),
-                    style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.9,
-                        color: hint))
-                .marginOnly(bottom: 10),
-            // Sizes match the Recent devices grid; a big shop scrolls here
-            // instead of pushing Recent devices off the page.
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 292),
-              child: SingleChildScrollView(
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: peers
-                      .map((p) => SizedBox(
-                          width: 220,
-                          height: 140,
-                          child: DiscoveredPeerCard(peer: p)))
-                      .toList(),
-                ),
-              ),
+        final shop = model.peers.where((p) => ids.contains(p.id)).toList();
+        // On the timer PC, other Timedesk PCs on the LAN can be added: open
+        // one with its password and Timedesk offers "Add to shop".
+        final others = isTimer
+            ? model.peers.where((p) => !ids.contains(p.id)).toList()
+            : <Peer>[];
+        if (shop.isEmpty && others.isEmpty) return const SizedBox.shrink();
+        return ConstrainedBox(
+          // A big shop scrolls here instead of pushing Recent devices away.
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (shop.isNotEmpty) ...[
+                  _label('Shop PCs', hint),
+                  _grid(shop).marginOnly(bottom: 16),
+                ],
+                if (others.isNotEmpty) ...[
+                  _label('On your LAN, not in your shop yet', hint),
+                  Text(
+                    translate(
+                        'Open one with its password, then choose "Add to shop".'),
+                    style: TextStyle(fontSize: 12, color: hint),
+                  ).marginOnly(bottom: 10),
+                  _grid(others).marginOnly(bottom: 16),
+                ],
+              ],
             ),
-          ],
-        ).marginOnly(bottom: 16);
+          ),
+        );
       }),
     );
   }

@@ -1443,6 +1443,32 @@ void showRestartRemoteDevice(PeerInfo pi, String id, SessionID sessionId,
   if (res == true) bind.sessionRestartRemoteDevice(sessionId: sessionId);
 }
 
+/// Asked on a shop timer PC after it opens a Timedesk PC on the LAN with that
+/// PC's password: add it to the shop so it opens without one from now on.
+void shopPairDialog(SessionID sessionId, OverlayDialogManager dialogManager) {
+  dialogManager.show(
+      (setState, close, context) {
+        void answer(bool accept) {
+          close();
+          bind.sessionShopPair(sessionId: sessionId, accept: accept);
+        }
+
+        return CustomAlertDialog(
+          title: Text(translate('Add this PC to your shop?')),
+          content: Text(translate(
+              'From now on this timer PC opens it without a password, even when the internet is down. Other PCs on the LAN still need its password.')),
+          actions: [
+            dialogButton("Don't add",
+                onPressed: () => answer(false), isOutline: true),
+            dialogButton('Add to shop', onPressed: () => answer(true)),
+          ],
+          onCancel: close,
+          onSubmit: () => answer(true),
+        );
+      },
+      tag: '$sessionId-shop-pair-ask');
+}
+
 showSetOSPassword(
   SessionID sessionId,
   bool login,
