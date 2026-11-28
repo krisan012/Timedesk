@@ -44,22 +44,20 @@ Roles:
 
 ## Setup in the app (no commands)
 
-1. On the staff timer PC: Settings > Security > Shop > **Make this the timer PC**.
-2. The timer PC's home page lists the Timedesk PCs on the LAN under "On your LAN,
-   not in your shop yet". Open the shop server once with its **permanent
-   password**.
-3. Timedesk asks **"Add this PC to your shop?"**. Choose **Add to shop**. The
-   timer PC hands the server the shop public key over that encrypted,
-   password-checked session.
-4. The server moves to "LAN" and opens without a password from then on.
+1. On the staff PC: Settings > Security > **LAN access** > **Turn on**.
+2. The home page lists the Timedesk PCs on the LAN under "Other PCs on your LAN".
+   Connect to the server once with its **permanent password**.
+3. Timedesk asks **"Open this PC without a password?"**. Choose **Yes**. The staff
+   PC hands the server the shop public key over that encrypted, password-checked
+   session.
+4. The server moves to the "LAN" section and opens without a password from then on.
 
 The server only accepts this from a session that logged in with its permanent
 password over an encrypted connection, so being let in once by a click or a
 one-time password can't be turned into lasting passwordless access. Choosing
-"Don't add" stops the question for that PC on this timer PC.
+"No" stops the question for that PC on this staff PC.
 
-Settings > Security > Shop also has "Stop being the timer PC" and "Remove from
-shop".
+Settings > Security > LAN access > **Turn off** undoes it on either side.
 
 ## Setup with commands (mass installs; run as admin on an installed Timedesk)
 

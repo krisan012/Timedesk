@@ -2699,13 +2699,13 @@ impl Connection {
     /// empty string on success, else the reason, for the timer PC to show.
     fn handle_shop_pair(&mut self, public_key: &str) -> String {
         let result = if self.shop_login {
-            "This PC is already in your shop.".to_owned()
+            "This PC already opens without a password.".to_owned()
         } else if self.conn_audit_primary_auth != ConnAuditPrimaryAuth::PermanentPassword {
-            "To add this PC to your shop, connect with its permanent password.".to_owned()
+            "Connect with this PC's permanent password first, not a one-time code.".to_owned()
         } else if !self.stream.is_secured() {
-            "This PC can only be added to your shop over an encrypted connection.".to_owned()
+            "This needs a secure connection. Try again.".to_owned()
         } else if !Config::get_option(base::shop::OPTION_SHOP_SECRET_KEY).is_empty() {
-            "This PC is a shop timer PC and can't be added to a shop.".to_owned()
+            "This PC has LAN access turned on, so it can't be opened this way.".to_owned()
         } else {
             match base::shop::station_options(public_key) {
                 Ok(options) => {

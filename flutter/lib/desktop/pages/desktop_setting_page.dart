@@ -999,7 +999,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 _Card(title: '2FA', children: [tfa()]),
                 if (isWindows || isLinux || isMacOS)
                   _Card(
-                      title: 'Shop',
+                      title: 'LAN access',
                       children: [ShopSetting(enabled: !locked)]),
                 if (!isChangeIdDisabled())
                   _Card(title: 'ID', children: [changeId()]),

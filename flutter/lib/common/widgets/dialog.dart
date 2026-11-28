@@ -1454,13 +1454,12 @@ void shopPairDialog(SessionID sessionId, OverlayDialogManager dialogManager) {
         }
 
         return CustomAlertDialog(
-          title: Text(translate('Add this PC to your shop?')),
+          title: Text(translate('Open this PC without a password?')),
           content: Text(translate(
-              'From now on this timer PC opens it without a password, even when the internet is down. Other PCs on the LAN still need its password.')),
+              'Next time, this PC opens without asking for its password.')),
           actions: [
-            dialogButton("Don't add",
-                onPressed: () => answer(false), isOutline: true),
-            dialogButton('Add to shop', onPressed: () => answer(true)),
+            dialogButton('No', onPressed: () => answer(false), isOutline: true),
+            dialogButton('Yes', onPressed: () => answer(true)),
           ],
           onCancel: close,
           onSubmit: () => answer(true),

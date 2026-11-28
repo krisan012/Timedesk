@@ -3,9 +3,9 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
-// Settings > Security > Shop: one button to make this the shop's timer PC.
-// Managed PCs (the shop server) join from the timer PC: open them once with
-// their password and answer "Add to shop".
+// Settings > Security > LAN access: one button on the staff PC (the "timer
+// PC" in `base::shop`). The server joins from there: connect to it once with
+// its password and answer "Yes" to "Open this PC without a password?".
 class ShopSetting extends StatefulWidget {
   final bool enabled;
   const ShopSetting({Key? key, required this.enabled}) : super(key: key);
@@ -18,10 +18,8 @@ class _ShopSettingState extends State<ShopSetting> {
   late String _role = bind.mainShopRole();
 
   Future<void> _makeTimer() async {
-    final ok = await _confirm(
-        'Make this the shop\'s timer PC?',
-        'This PC will open the shop\'s PCs without a password. Only do this '
-            'on a staff PC that customers never use.');
+    final ok = await _confirm('Turn on LAN access?',
+        'This PC will open your server without a password. Only turn this on for a staff PC.');
     if (!ok) return;
     final err = await bind.mainShopMakeTimer();
     if (err.isNotEmpty) {
@@ -32,13 +30,10 @@ class _ShopSettingState extends State<ShopSetting> {
 
   Future<void> _leave() async {
     final ok = await _confirm(
+        'Turn off LAN access?',
         _role == 'timer'
-            ? 'Stop being the timer PC?'
-            : 'Remove this PC from the shop?',
-        _role == 'timer'
-            ? 'The shop\'s PCs will ask for their password again. To make a '
-                'new timer PC later, each PC has to be added again.'
-            : 'The timer PC will need this PC\'s password again.');
+            ? 'Your PCs will ask for their password again.'
+            : 'Your main PC will need this PC\'s password again.');
     if (!ok) return;
     await bind.mainShopLeave();
     setState(() => _role = '');
@@ -67,27 +62,24 @@ class _ShopSettingState extends State<ShopSetting> {
     final List<Widget> buttons;
     switch (_role) {
       case 'timer':
-        status = 'This is the shop\'s timer PC. Shop PCs on the LAN are listed '
-            'on the home page and open without a password. To add a PC, open '
-            'it once with its password and choose "Add to shop".';
+        status = 'On. This PC opens your server without a password. To add a '
+            'PC, connect to it once with its password and choose "Yes".';
         buttons = [
-          dialogButton('Stop being the timer PC',
+          dialogButton('Turn off',
               onPressed: widget.enabled ? _leave : null, isOutline: true),
         ];
         break;
       case 'managed':
-        status = 'This PC is in a shop. The shop\'s timer PC opens it without a '
-            'password.';
+        status = 'Your main PC can open this PC without a password.';
         buttons = [
-          dialogButton('Remove from shop',
+          dialogButton('Turn off',
               onPressed: widget.enabled ? _leave : null, isOutline: true),
         ];
         break;
       default:
-        status = 'Use this on the staff timer PC so it can open the shop\'s PCs '
-            'on the LAN without a password.';
+        status = 'Turn on to open your server from this PC without a password.';
         buttons = [
-          dialogButton('Make this the timer PC',
+          dialogButton('Turn on',
               onPressed: widget.enabled ? _makeTimer : null),
         ];
     }

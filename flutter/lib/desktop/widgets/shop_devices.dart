@@ -62,7 +62,7 @@ class _ShopDevicesState extends State<ShopDevices> {
         final ids = _shopIds();
         final shop = model.peers.where((p) => ids.contains(p.id)).toList();
         // On the timer PC, other Timedesk PCs on the LAN can be added: open
-        // one with its password and Timedesk offers "Add to shop".
+        // one with its password and Timedesk offers to skip the password next time.
         final others = isTimer
             ? model.peers.where((p) => !ids.contains(p.id)).toList()
             : <Peer>[];
@@ -79,10 +79,10 @@ class _ShopDevicesState extends State<ShopDevices> {
                   _grid(shop).marginOnly(bottom: 16),
                 ],
                 if (others.isNotEmpty) ...[
-                  _label('On your LAN, not in your shop yet', hint),
+                  _label('Other PCs on your LAN', hint),
                   Text(
                     translate(
-                        'Open one with its password, then choose "Add to shop".'),
+                        'Connect once with its password to open it without one next time.'),
                     style: TextStyle(fontSize: 12, color: hint),
                   ).marginOnly(bottom: 10),
                   _grid(others).marginOnly(bottom: 16),

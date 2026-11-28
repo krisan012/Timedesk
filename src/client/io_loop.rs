@@ -1777,7 +1777,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             && !self.handler.lc.read().unwrap().shop_login
                             && crate::lan::shop_pair_candidate(&self.handler.get_id())
                         {
-                            self.handler.msgbox("shop-pair-ask", "Add to shop", "", "");
+                            self.handler.msgbox("shop-pair-ask", "", "", "");
                         }
                         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
                         self.check_clipboard_file_context();
@@ -2368,12 +2368,12 @@ impl<T: InvokeUiSession> Remote<T> {
                             crate::lan::add_shop_peer(&self.handler.get_id());
                             self.handler.msgbox(
                                 "custom-nocancel-info",
-                                "Added to shop",
-                                "This PC is now in your shop. Next time it opens without a password.",
+                                "Done",
+                                "Next time this PC opens without a password.",
                                 "",
                             );
                         } else {
-                            self.handler.msgbox("custom-nocancel-error", "Add to shop", &err, "");
+                            self.handler.msgbox("custom-nocancel-error", "Couldn't turn on", &err, "");
                         }
                     }
                     Some(misc::Union::CloseReason(c)) => {
