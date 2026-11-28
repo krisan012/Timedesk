@@ -1,63 +1,75 @@
 # Shop pairing (LAN auto-pin and passwordless connect)
 
-For shops whose server and timer PCs share a LAN. The shop server finds its own
-timer PCs ("stations"), pins them to Favorites, and connects without a password.
-Customers at a station can't use this to reach any other machine, even with
-local admin and even on a shared diskless image.
+For computer shops where the staff **timer PC** controls the **shop server**
+(often headless) over the shop LAN. The timer PC finds the shop's managed PCs,
+pins them to Favorites, and opens them without a password. Nobody else on the
+LAN, including customers with local admin on their own PCs, can use this to
+reach anything.
+
+Roles:
+
+- **Timer PC** (staff only): holds the shop's secret key and opens the others.
+  In code and options this is the "shop server" side (`timedesk-shop-secret-key`).
+- **Managed PCs** (the shop server today; diskless customer PCs later): hold only
+  the shop public key. In code these are "stations" (`timedesk-shop-public-key`).
 
 ## How it works
 
-- The shop server holds an Ed25519 **secret key**. Stations hold only the matching
-  **public key**, which is not a secret and is the same on every station.
-- Stations add a shop tag (a hash of the public key) to their LAN discovery answer.
-  The shop server pins every station with its tag the first time it sees it, and
-  scans again every 5 minutes. A station you unpin stays unpinned.
-- To log in, the server signs the station's ID plus the fresh salt and challenge
-  of that connection. The station verifies the signature. The signed login can't
-  be replayed or reused on another station.
+- Managed PCs add a shop tag (a hash of the public key) to their LAN discovery
+  answer. The timer PC pins every PC with its tag the first time it sees it, and
+  scans again every 5 minutes. A PC you unpin stays unpinned.
+- To log in, the timer PC signs the managed PC's ID plus the fresh salt and
+  challenge of that connection. The managed PC verifies the signature. A signed
+  login can't be replayed or reused on another PC.
 - The signed login is only sent and only accepted on an end-to-end encrypted
-  connection, which the server opens only after verifying the station's identity
-  key. Nobody in between (a customer on the LAN, a multi-ISP load balancer, a
-  relay) can read or take over the session. It works the same direct or relayed,
-  so shops whose MikroTik balancer spreads traffic across ISPs are covered.
+  connection, opened only after the managed PC's identity key was verified.
+  Nobody in between (a customer on the LAN, a multi-ISP load balancer, a relay)
+  can read or take over the session. Direct or relayed, it works the same.
+- A signed login also skips "accept by click", so nobody needs to be at the
+  managed PC (or its monitor).
 - Normal passwords keep working. Nothing changes until a key is set.
 
 ## Working without the Timedesk server
 
-- The first time the shop server reaches a station through the Timedesk server,
-  it remembers that station's identity key (vouched for by the Timedesk server).
-- From then on it connects to the station straight over the LAN on TCP port
-  21120, encrypted to that remembered key, without the Timedesk server or the
-  internet. This also avoids multi-ISP load balancers entirely.
-- Stations only take these connections from LAN addresses, and only while a shop
-  public key is set. If the key doesn't match (for example the station was
-  reinstalled), the server falls back to the normal route and updates the key.
+- The first time the timer PC reaches a managed PC through the Timedesk server,
+  it remembers that PC's identity key (vouched for by the Timedesk server).
+- From then on it connects straight over the LAN on TCP port 21120, encrypted to
+  that remembered key, without the Timedesk server or the internet. This also
+  avoids multi-ISP load balancers entirely.
+- Managed PCs only take these connections from LAN addresses, and only while a
+  shop public key is set. If the key doesn't match (for example after a
+  reinstall), the timer PC falls back to the normal route and updates the key.
 - The Windows Firewall rule the installer adds is per program, so the port needs
   no extra rule.
 
 ## Setup (run as admin on an installed Timedesk)
 
-On the shop server:
+On the staff timer PC:
 
-    timedesk --shop server
+    timedesk --shop timer
 
-It prints the shop public key. Keep a backup of the server's secret key
+It prints the shop public key. Keep a backup of the secret key
 (`timedesk --option timedesk-shop-secret-key`); restore it on a replacement
-server with `timedesk --shop server <secret-key>`.
+timer PC with `timedesk --shop timer <secret-key>`.
 
-On each timer PC, or once in the diskless image:
+On the shop server, in the same script that installs Timedesk (so a headless
+server needs no screen):
 
-    timedesk --shop station <public-key>
+    timedesk --shop managed <public-key>
+
+Then on the timer PC, open Timedesk: the server shows up pinned in Favorites.
+The first connection needs the Timedesk server online; after that the LAN route
+works even when it isn't.
 
 Other commands: `--shop public-key` prints the key, `--shop off` turns pairing off.
 
 ## Notes
 
-- The shop server must be kept out of customers' hands: whoever has its secret
-  key can open every station.
+- The timer PC must stay staff-only: whoever has its secret key can open every
+  managed PC.
 - Unencrypted connections (direct IP access, or a deployment without a server
   key) fall back to the normal password prompt.
-- A station must be reached once through the Timedesk server before the direct
-  LAN route works for it.
-- Each station needs its own Timedesk ID. Stations that boot from one diskless
-  image with the same ID show up as one PC.
+- A managed PC must be reached once through the Timedesk server before the
+  direct LAN route works for it.
+- Each managed PC needs its own Timedesk ID. PCs that boot one diskless image
+  with the same ID show up as one PC.

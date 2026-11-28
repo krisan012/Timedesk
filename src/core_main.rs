@@ -545,10 +545,10 @@ pub fn core_main() -> Option<CoreMainAction> {
             return None;
         } else if args[0] == "--shop" {
             // Shop pairing, see `base::shop`:
-            //   --shop server             make this the shop server (new key pair)
-            //   --shop server <secret>    restore the shop server from its secret key
-            //   --shop station <public>   make this a timer PC of that shop
-            //   --shop public-key         print the key to give the stations
+            //   --shop timer               the staff timer PC (new key pair, opens the others)
+            //   --shop timer <secret>      restore the timer PC from its secret key
+            //   --shop managed <public>    a PC the timer PC opens (the shop server)
+            //   --shop public-key          print the key to give the managed PCs
             //   --shop off
             if !(crate::platform::is_installed() && is_root()) {
                 println!("Installation and administrative privileges required!");
@@ -571,13 +571,13 @@ pub fn core_main() -> Option<CoreMainAction> {
             }
             let options = match role {
                 "off" => Ok(base::shop::clear_options()),
-                "server" if key.is_empty() => {
+                "timer" if key.is_empty() => {
                     let (_, sk) = base::shop::generate_keypair();
                     base::shop::server_options(&sk)
                 }
-                "server" => base::shop::server_options(key),
-                "station" => base::shop::station_options(key),
-                _ => Err("Usage: --shop server [<secret-key>] | --shop station <public-key> | --shop public-key | --shop off".to_owned()),
+                "timer" => base::shop::server_options(key),
+                "managed" => base::shop::station_options(key),
+                _ => Err("Usage: --shop timer [<secret-key>] | --shop managed <public-key> | --shop public-key | --shop off".to_owned()),
             };
             match options {
                 Ok(options) => {
@@ -588,8 +588,8 @@ pub fn core_main() -> Option<CoreMainAction> {
                         }
                         crate::ipc::set_option(k, &v);
                     }
-                    if role == "server" {
-                        println!("Shop public key (run `--shop station <key>` on each timer PC):");
+                    if role == "timer" {
+                        println!("Shop public key (run `--shop managed <key>` on the shop server):");
                         println!("{}", public_key);
                     } else {
                         println!("Done!");
