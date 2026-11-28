@@ -69,9 +69,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   final RxBool startmenu = true.obs;
   final RxBool desktopicon = true.obs;
   final RxBool printer = false.obs;
-  // TimeDesk: the shop server waits to be opened by the staff PC instead of
-  // turning LAN access on for itself.
-  final RxBool shopServer = false.obs;
+  // TimeDesk: turns LAN access on for the PC that opens the shop server
+  // (Settings > Security > LAN access does the same later).
+  final RxBool lanDiscovery = false.obs;
   final RxBool showProgress = false.obs;
   final RxBool btnEnabled = true.obs;
   final RxBool cancelEnabled = true.obs;
@@ -216,9 +216,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   .marginOnly(bottom: 7),
               Option(printer, label: 'Install {$appName} Printer'),
               if (!bind.isIncomingOnly())
-                Option(shopServer,
+                Option(lanDiscovery,
                         label:
-                            'Shop server: let the staff PC on this LAN open it without a password')
+                            'LAN discovery: find your shop server on this LAN and open it without a password')
                     .marginOnly(top: 7),
               Container(
                   padding: EdgeInsets.all(12),
@@ -311,7 +311,10 @@ class _InstallPageBodyState extends State<_InstallPageBody>
     do_install() async {
       btnEnabled.value = false;
       // Saved before installing so the installed copy starts with it.
-      if (shopServer.value) await bind.mainShopLeave();
+      if (lanDiscovery.value && bind.mainShopRole() != 'timer') {
+        final err = await bind.mainShopMakeTimer();
+        if (err.isNotEmpty) showToast(translate(err));
+      }
       cancelEnabled.value = false;
       showProgress.value = true;
       String args = '';

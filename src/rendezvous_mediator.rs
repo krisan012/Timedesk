@@ -334,10 +334,6 @@ impl RendezvousMediator {
         tokio::spawn(async move {
             direct_server(server_cloned).await;
         });
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if crate::platform::is_installed() {
-            shop_turn_on_by_default();
-        }
         let server_cloned = server.clone();
         tokio::spawn(async move {
             shop_direct_server(server_cloned).await;
@@ -1482,33 +1478,6 @@ async fn direct_server(server: ServerPtr) {
         } else {
             sleep(1.).await;
         }
-    }
-}
-
-/// LAN access is on by default in the normal app: the first start of an
-/// installed copy makes it a timer PC. The Host app, a PC set up as the shop
-/// server (installer checkbox or `--shop off`) and a PC where it was turned off
-/// are left alone.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn shop_turn_on_by_default() {
-    use base::shop;
-    if !shop::should_turn_on_by_default(
-        config::is_incoming_only(),
-        &Config::get_option(shop::OPTION_SHOP_SECRET_KEY),
-        &Config::get_option(shop::OPTION_SHOP_PUBLIC_KEY),
-        &Config::get_option(shop::OPTION_SHOP_OFF),
-    ) {
-        return;
-    }
-    let (_, sk) = shop::generate_keypair();
-    match shop::server_options(&sk) {
-        Ok(options) => {
-            for (k, v) in options {
-                Config::set_option(k.to_owned(), v);
-            }
-            log::info!("LAN access turned on by default");
-        }
-        Err(err) => log::error!("Couldn't turn on LAN access: {}", err),
     }
 }
 

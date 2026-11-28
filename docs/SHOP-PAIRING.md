@@ -44,13 +44,12 @@ Roles:
 
 ## Setup in the app (no commands)
 
-One installer for every PC. LAN access is **on by default** in the normal app.
+One installer for every PC. LAN access is **off by default**.
 
-1. Install Timedesk on the shop server and tick **"Shop server: let the staff
-   PC on this LAN open it without a password"**. That PC never turns LAN access
-   on for itself; it waits for the staff PC. (The Host app behaves the same
-   without the checkbox.)
-2. Install Timedesk on the staff PC normally. LAN access is already on.
+1. Install Timedesk on the shop server normally. Nothing to tick.
+2. On the staff PC, tick **"LAN discovery: find your shop server on this LAN
+   and open it without a password"** in the installer (or later: Settings >
+   Security > LAN access > **Turn on**).
 3. On the staff PC, the home page lists the server under "Other PCs on your
    LAN". Connect to it once with its **permanent password**.
 4. Timedesk asks **"Open this PC without a password?"**. Choose **Yes**. The staff
@@ -58,22 +57,16 @@ One installer for every PC. LAN access is **on by default** in the normal app.
    session.
 5. The server moves to the "LAN" section and opens without a password from then on.
 
-The question only appears for PCs found on the same LAN, so a support
-technician connecting over the internet never sees it and keeps using the
-password. A server accepts up to 8 PCs this way (for example a second staff
-PC), each with its own key.
+The question only appears for PCs found on the same LAN. A server accepts up
+to 8 PCs this way (for example a second staff PC), each with its own key.
 
 The server only accepts this from a session that logged in with its permanent
 password over an encrypted connection, so being let in once by a click or a
 one-time password can't be turned into lasting passwordless access. Choosing
 "No" stops the question for that PC on this staff PC.
 
-If the server was installed without the checkbox, it turned LAN access on for
-itself and refuses the "Yes". While connected, open its Settings > Security >
-LAN access > **Turn off**, then connect again.
-
-Settings > Security > LAN access > **Turn off** undoes it on either side and
-keeps it off. On the server that removes every PC allowed in.
+Settings > Security > LAN access > **Turn off** undoes it on either side. On the
+server that removes every PC allowed in.
 
 ## Setup with commands (mass installs; run as admin on an installed Timedesk)
 
@@ -97,8 +90,8 @@ The first connection needs the Timedesk server online; after that the LAN route
 works even when it isn't.
 
 Other commands: `--shop public-key` prints the key, `--shop off` turns pairing
-off and keeps it off (use it in place of the installer checkbox when deploying
-the server with a script or the MSI).
+off. For MSI or scripted installs of the staff PC, `--shop timer` does the same
+as the installer checkbox.
 
 ## Notes
 

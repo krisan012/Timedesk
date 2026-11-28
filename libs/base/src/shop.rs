@@ -32,9 +32,6 @@ pub const OPTION_SHOP_SECRET_KEY: &str = "timedesk-shop-secret-key";
 /// it may hold several keys, comma separated, one per PC allowed to open it
 /// (at most [`MAX_STATION_KEYS`]).
 pub const OPTION_SHOP_PUBLIC_KEY: &str = "timedesk-shop-public-key";
-/// "Y" once LAN access was turned off on this PC, so the normal app doesn't
-/// turn it back on by itself at the next start.
-pub const OPTION_SHOP_OFF: &str = "timedesk-shop-off";
 /// Most PCs one station accepts signed logins from.
 pub const MAX_STATION_KEYS: usize = 8;
 /// Shop server, local (UI) config: comma separated IDs of stations discovered
@@ -187,17 +184,6 @@ pub fn add_station_key(list: &str, public_key_hex: &str) -> Result<String, Strin
     Ok(keys.join(","))
 }
 
-/// True when the normal app should turn LAN access on by itself: it isn't the
-/// Host app, isn't set up either way yet, and nobody turned it off here.
-pub fn should_turn_on_by_default(
-    incoming_only: bool,
-    secret_key: &str,
-    public_key: &str,
-    off: &str,
-) -> bool {
-    !incoming_only && secret_key.is_empty() && public_key.is_empty() && off != "Y"
-}
-
 /// Checks a shop login on the station `station_id` for the salt and challenge
 /// it sent on this connection, against every key in `public_key_hex` (a comma
 /// separated list).
@@ -230,7 +216,6 @@ pub fn server_options(secret_key_hex: &str) -> Result<Vec<(&'static str, String)
     Ok(vec![
         (OPTION_SHOP_SECRET_KEY, secret_key_hex.trim().to_lowercase()),
         (OPTION_SHOP_PUBLIC_KEY, pk),
-        (OPTION_SHOP_OFF, String::new()),
     ])
 }
 
@@ -245,12 +230,11 @@ pub fn station_options(public_key_hex: &str) -> Result<Vec<(&'static str, String
     ])
 }
 
-/// Options that turn shop pairing off and keep it off.
+/// Options that turn shop pairing off.
 pub fn clear_options() -> Vec<(&'static str, String)> {
     vec![
         (OPTION_SHOP_SECRET_KEY, String::new()),
         (OPTION_SHOP_PUBLIC_KEY, String::new()),
-        (OPTION_SHOP_OFF, "Y".to_owned()),
     ]
 }
 
@@ -438,9 +422,7 @@ mod tests {
         assert!(server_options(&pk).is_err());
         assert!(station_options(&sk).is_err());
         assert!(station_options("").is_err());
-        assert!(clear_options()
-            .iter()
-            .all(|(k, v)| if *k == OPTION_SHOP_OFF { v == "Y" } else { v.is_empty() }));
+        assert!(clear_options().iter().all(|(_, v)| v.is_empty()));
     }
 
     #[test]
@@ -496,15 +478,6 @@ mod tests {
             full = add_station_key(&full, &generate_keypair().0).unwrap();
         }
         assert!(add_station_key(&full, &pk1).is_err());
-    }
-
-    #[test]
-    fn default_on_only_in_the_normal_app_until_turned_off() {
-        assert!(should_turn_on_by_default(false, "", "", ""));
-        assert!(!should_turn_on_by_default(true, "", "", ""));
-        assert!(!should_turn_on_by_default(false, "sk", "", ""));
-        assert!(!should_turn_on_by_default(false, "", "pk", ""));
-        assert!(!should_turn_on_by_default(false, "", "", "Y"));
     }
 
     #[test]
