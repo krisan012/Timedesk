@@ -48,8 +48,8 @@ One installer for every PC. LAN access is **off by default**.
 
 1. Install Timedesk on the shop server normally. Nothing to tick.
 2. On the staff PC, tick **"LAN discovery: find your shop server on this LAN
-   and open it without a password"** in the installer (or later: Settings >
-   Security > LAN access > **Turn on**).
+   and open it without a password"** in the installer. Settings > Security >
+   LAN access only shows on a PC set up this way (and on a paired server).
 3. On the staff PC, the home page lists the server under "Other PCs on your
    LAN". Connect to it once with its **permanent password**.
 4. Timedesk asks **"Open this PC without a password?"**. Choose **Yes**. The staff
@@ -63,7 +63,8 @@ to 8 PCs this way (for example a second staff PC), each with its own key.
 The server only accepts this from a session that logged in with its permanent
 password over an encrypted connection, so being let in once by a click or a
 one-time password can't be turned into lasting passwordless access. Choosing
-"No" stops the question for that PC on this staff PC.
+"No" stops the question for that PC on this staff PC; Settings > Security >
+LAN access > **Ask again about PCs I said No to** brings it back.
 
 Settings > Security > LAN access > **Turn off** undoes it on either side. On the
 server that removes every PC allowed in.

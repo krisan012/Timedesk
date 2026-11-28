@@ -997,7 +997,10 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 permissions(context),
                 password(context),
                 _Card(title: '2FA', children: [tfa()]),
-                if (isWindows || isLinux || isMacOS)
+                // Only on a PC set up with LAN discovery (installer
+                // checkbox) and on a server it was paired with.
+                if ((isWindows || isLinux || isMacOS) &&
+                    bind.mainShopRole().isNotEmpty)
                   _Card(
                       title: 'LAN access',
                       children: [ShopSetting(enabled: !locked)]),

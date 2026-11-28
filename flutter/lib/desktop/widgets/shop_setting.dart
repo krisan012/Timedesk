@@ -3,9 +3,9 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
-// Settings > Security > LAN access: one button on the staff PC (the "timer
-// PC" in `base::shop`). The server joins from there: connect to it once with
-// its password and answer "Yes" to "Open this PC without a password?".
+// Settings > Security > LAN access. Shown only on a PC set up with the
+// installer's "LAN discovery" checkbox (the "timer PC" in `base::shop`) and on
+// a server that PC was paired with. LAN discovery is turned on at install.
 class ShopSetting extends StatefulWidget {
   final bool enabled;
   const ShopSetting({Key? key, required this.enabled}) : super(key: key);
@@ -17,22 +17,24 @@ class ShopSetting extends StatefulWidget {
 class _ShopSettingState extends State<ShopSetting> {
   late String _role = bind.mainShopRole();
 
-  Future<void> _makeTimer() async {
-    final ok = await _confirm('Turn on LAN access?',
-        'This PC will open your server without a password. Only turn this on for a staff PC.');
-    if (!ok) return;
-    final err = await bind.mainShopMakeTimer();
-    if (err.isNotEmpty) {
-      showToast(translate(err));
-    }
-    setState(() => _role = bind.mainShopRole());
+  // Local option holding the PCs this PC was told not to ask about again
+  // (`OPTION_SHOP_DECLINED` in src/lan.rs).
+  static const _kDeclined = 'timedesk-shop-declined';
+
+  bool get _hasDeclined =>
+      bind.mainGetLocalOption(key: _kDeclined).trim().isNotEmpty;
+
+  Future<void> _askAgain() async {
+    await bind.mainSetLocalOption(key: _kDeclined, value: '');
+    setState(() {});
+    showToast(translate('Done'));
   }
 
   Future<void> _leave() async {
     final ok = await _confirm(
         'Turn off LAN access?',
         _role == 'timer'
-            ? 'Your PCs will ask for their password again.'
+            ? 'Your PCs will ask for their password again. To turn it back on, reinstall Timedesk with "LAN discovery" ticked.'
             : 'Your staff PC will need this PC\'s password again.');
     if (!ok) return;
     await bind.mainShopLeave();
@@ -77,18 +79,20 @@ class _ShopSettingState extends State<ShopSetting> {
         ];
         break;
       default:
-        status = 'Turn on to open your server from this PC without a password.';
-        buttons = [
-          dialogButton('Turn on',
-              onPressed: widget.enabled ? _makeTimer : null),
-        ];
+        status = 'Off.';
+        buttons = [];
+    }
+    if (_role == 'timer' && _hasDeclined) {
+      buttons.add(dialogButton('Ask again about PCs I said No to',
+          onPressed: widget.enabled ? _askAgain : null, isOutline: true));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(translate(status), style: TextStyle(color: hint)),
         const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: buttons),
+        if (buttons.isNotEmpty)
+          Wrap(spacing: 8, runSpacing: 8, children: buttons),
       ],
     ).paddingSymmetric(horizontal: 16, vertical: 8);
   }
