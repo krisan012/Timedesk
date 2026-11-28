@@ -35,21 +35,38 @@ class _ShopDevicesState extends State<ShopDevices> {
       .toSet();
 
   Widget _label(String text, Color color) => Text(translate(text).toUpperCase(),
-          style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.9,
-              color: color))
-      .marginOnly(bottom: 10);
+      style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.9,
+          color: color));
 
-  // Sizes match the Recent devices grid.
-  Widget _grid(List<Peer> peers) => Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: peers
-            .map((p) => SizedBox(
-                width: 220, height: 140, child: DiscoveredPeerCard(peer: p)))
-            .toList(),
+  // One group: a label over a row of cards the size of the Recent devices grid.
+  Widget _group(String label, List<Peer> peers, Color hint, {String? tip}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            _label(label, hint),
+            if (tip != null)
+              Tooltip(
+                message: translate(tip),
+                child: Icon(Icons.info_outline, size: 13, color: hint)
+                    .marginOnly(left: 5),
+              ),
+          ]).marginOnly(bottom: 10),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: peers
+                .map((p) => SizedBox(
+                        width: 220,
+                        height: 140,
+                        child: DiscoveredPeerCard(peer: p))
+                    .marginOnly(right: 12))
+                .toList(),
+          ),
+        ],
       );
 
   @override
@@ -67,28 +84,21 @@ class _ShopDevicesState extends State<ShopDevices> {
             ? model.peers.where((p) => !ids.contains(p.id)).toList()
             : <Peer>[];
         if (shop.isEmpty && others.isEmpty) return const SizedBox.shrink();
-        return ConstrainedBox(
-          // A big shop scrolls here instead of pushing Recent devices away.
-          constraints: const BoxConstraints(maxHeight: 320),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (shop.isNotEmpty) ...[
-                  _label('LAN', hint),
-                  _grid(shop).marginOnly(bottom: 16),
-                ],
-                if (others.isNotEmpty) ...[
-                  _label('Other PCs on your LAN', hint),
-                  Text(
-                    translate(
+        // One row of cards that scrolls sideways, so the home page keeps room
+        // for Recent devices even at the smallest window size.
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          // Room for the card shadows.
+          padding: const EdgeInsets.only(bottom: 16, right: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (shop.isNotEmpty) _group('LAN', shop, hint).marginOnly(right: 12),
+              if (others.isNotEmpty)
+                _group('Other PCs on your LAN', others, hint,
+                    tip:
                         'Connect once with its password to open it without one next time.'),
-                    style: TextStyle(fontSize: 12, color: hint),
-                  ).marginOnly(bottom: 10),
-                  _grid(others).marginOnly(bottom: 16),
-                ],
-              ],
-            ),
+            ],
           ),
         );
       }),
