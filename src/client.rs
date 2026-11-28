@@ -4725,6 +4725,9 @@ pub async fn handle_hash(
     // machine without the shop secret key this is `None`.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let shop_login = if password.is_empty()
+        // Only to a station whose identity key was verified and that this
+        // connection is encrypted to, so nobody in between can take it over.
+        && peer.is_secured()
         && !lc.read().unwrap().skips_saved_password()
         // Terminal-as-admin needs OS credentials typed in; leave it alone.
         && !(lc.read().unwrap().is_terminal_admin

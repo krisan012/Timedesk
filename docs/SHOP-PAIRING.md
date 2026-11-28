@@ -13,9 +13,13 @@ local admin and even on a shared diskless image.
   The shop server pins every station with its tag the first time it sees it, and
   scans again every 5 minutes. A station you unpin stays unpinned.
 - To log in, the server signs the station's ID plus the fresh salt and challenge
-  of that connection. The station verifies the signature and accepts it only
-  from a LAN address (private IPv4, link-local, IPv6 ULA). The signed login can't
+  of that connection. The station verifies the signature. The signed login can't
   be replayed or reused on another station.
+- The signed login is only sent and only accepted on an end-to-end encrypted
+  connection, which the server opens only after verifying the station's identity
+  key. Nobody in between (a customer on the LAN, a multi-ISP load balancer, a
+  relay) can read or take over the session. It works the same direct or relayed,
+  so shops whose MikroTik balancer spreads traffic across ISPs are covered.
 - Normal passwords keep working. Nothing changes until a key is set.
 
 ## Setup (run as admin on an installed Timedesk)
@@ -38,7 +42,9 @@ Other commands: `--shop public-key` prints the key, `--shop off` turns pairing o
 
 - The shop server must be kept out of customers' hands: whoever has its secret
   key can open every station.
-- Connections that arrive through a public relay aren't on the LAN and fall back
-  to the normal password prompt.
+- Unencrypted connections (direct IP access, or a deployment without a server
+  key) fall back to the normal password prompt.
+- Connecting to a pinned station by ID still needs the Timedesk server to look
+  it up.
 - Each station needs its own Timedesk ID. Stations that boot from one diskless
   image with the same ID show up as one PC.
