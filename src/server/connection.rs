@@ -2705,13 +2705,18 @@ impl Connection {
         } else if !self.stream.is_secured() {
             "This needs a secure connection. Try again.".to_owned()
         } else if !Config::get_option(base::shop::OPTION_SHOP_SECRET_KEY).is_empty() {
-            "This PC has LAN access turned on, so it can't be opened this way.".to_owned()
+            "This PC opens other PCs itself. On this PC, go to Settings > Security > LAN access and choose Turn off, then try again.".to_owned()
         } else {
-            match base::shop::station_options(public_key) {
-                Ok(options) => {
-                    for (k, v) in options {
-                        Config::set_option(k.to_owned(), v);
-                    }
+            // Adds to the PCs allowed in, so a second staff PC can join too.
+            match base::shop::add_station_key(
+                &Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY),
+                public_key,
+            ) {
+                Ok(keys) => {
+                    Config::set_option(
+                        base::shop::OPTION_SHOP_PUBLIC_KEY.to_owned(),
+                        keys,
+                    );
                     String::new()
                 }
                 Err(err) => err,

@@ -33,7 +33,7 @@ class _ShopSettingState extends State<ShopSetting> {
         'Turn off LAN access?',
         _role == 'timer'
             ? 'Your PCs will ask for their password again.'
-            : 'Your main PC will need this PC\'s password again.');
+            : 'Your staff PC will need this PC\'s password again.');
     if (!ok) return;
     await bind.mainShopLeave();
     setState(() => _role = '');
@@ -70,7 +70,7 @@ class _ShopSettingState extends State<ShopSetting> {
         ];
         break;
       case 'managed':
-        status = 'Your main PC can open this PC without a password.';
+        status = 'Your staff PC can open this PC without a password.';
         buttons = [
           dialogButton('Turn off',
               onPressed: widget.enabled ? _leave : null, isOutline: true),

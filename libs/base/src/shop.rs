@@ -28,8 +28,15 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Shop server only: the shop's secret signing key, hex.
 pub const OPTION_SHOP_SECRET_KEY: &str = "timedesk-shop-secret-key";
-/// Server and stations: the shop's public key, hex. Not a secret.
+/// Server and stations: the shop's public key, hex. Not a secret. On a station
+/// it may hold several keys, comma separated, one per PC allowed to open it
+/// (at most [`MAX_STATION_KEYS`]).
 pub const OPTION_SHOP_PUBLIC_KEY: &str = "timedesk-shop-public-key";
+/// "Y" once LAN access was turned off on this PC, so the normal app doesn't
+/// turn it back on by itself at the next start.
+pub const OPTION_SHOP_OFF: &str = "timedesk-shop-off";
+/// Most PCs one station accepts signed logins from.
+pub const MAX_STATION_KEYS: usize = 8;
 /// Shop server, local (UI) config: comma separated IDs of stations discovered
 /// on the LAN with this shop's tag. Used to pin each one once and to decide
 /// which peers get a signed login.
@@ -149,8 +156,51 @@ pub fn is_shop_login(password: &[u8]) -> bool {
     password.starts_with(LOGIN_MAGIC)
 }
 
+/// The valid keys in a comma separated list, lowercase, without duplicates.
+pub fn public_keys(list: &str) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for k in list.split(',') {
+        let k = k.trim().to_lowercase();
+        if is_valid_public_key(&k) && !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    keys
+}
+
+/// The station's key list with `public_key_hex` added.
+pub fn add_station_key(list: &str, public_key_hex: &str) -> Result<String, String> {
+    if !is_valid_public_key(public_key_hex) {
+        return Err("Not a valid shop public key".to_owned());
+    }
+    let mut keys = public_keys(list);
+    let new = public_key_hex.trim().to_lowercase();
+    if !keys.contains(&new) {
+        if keys.len() >= MAX_STATION_KEYS {
+            return Err(
+                "This PC already opens from too many PCs. Turn LAN access off on it to start over."
+                    .to_owned(),
+            );
+        }
+        keys.push(new);
+    }
+    Ok(keys.join(","))
+}
+
+/// True when the normal app should turn LAN access on by itself: it isn't the
+/// Host app, isn't set up either way yet, and nobody turned it off here.
+pub fn should_turn_on_by_default(
+    incoming_only: bool,
+    secret_key: &str,
+    public_key: &str,
+    off: &str,
+) -> bool {
+    !incoming_only && secret_key.is_empty() && public_key.is_empty() && off != "Y"
+}
+
 /// Checks a shop login on the station `station_id` for the salt and challenge
-/// it sent on this connection.
+/// it sent on this connection, against every key in `public_key_hex` (a comma
+/// separated list).
 pub fn verify_login(
     public_key_hex: &str,
     station_id: &str,
@@ -161,16 +211,17 @@ pub fn verify_login(
     if station_id.is_empty() || challenge.is_empty() {
         return false;
     }
-    let Some(pk) = parse_public_key(public_key_hex) else {
-        return false;
-    };
     let Some(sig_bytes) = password.strip_prefix(LOGIN_MAGIC) else {
         return false;
     };
     let Ok(sig) = sign::Signature::from_bytes(sig_bytes) else {
         return false;
     };
-    sign::verify_detached(&sig, &login_message(station_id, salt, challenge), &pk)
+    let message = login_message(station_id, salt, challenge);
+    public_keys(public_key_hex)
+        .iter()
+        .filter_map(|k| parse_public_key(k))
+        .any(|pk| sign::verify_detached(&sig, &message, &pk))
 }
 
 /// Options to save on the shop server.
@@ -179,6 +230,7 @@ pub fn server_options(secret_key_hex: &str) -> Result<Vec<(&'static str, String)
     Ok(vec![
         (OPTION_SHOP_SECRET_KEY, secret_key_hex.trim().to_lowercase()),
         (OPTION_SHOP_PUBLIC_KEY, pk),
+        (OPTION_SHOP_OFF, String::new()),
     ])
 }
 
@@ -193,37 +245,53 @@ pub fn station_options(public_key_hex: &str) -> Result<Vec<(&'static str, String
     ])
 }
 
-/// Options that turn shop pairing off.
+/// Options that turn shop pairing off and keep it off.
 pub fn clear_options() -> Vec<(&'static str, String)> {
     vec![
         (OPTION_SHOP_SECRET_KEY, String::new()),
         (OPTION_SHOP_PUBLIC_KEY, String::new()),
+        (OPTION_SHOP_OFF, "Y".to_owned()),
     ]
 }
 
-/// `PeerDiscovery.misc` payload that advertises a station's shop tag.
-pub fn encode_discovery_misc(tag: &str) -> String {
-    if tag.is_empty() {
-        return String::new();
-    }
-    hbb_common::serde_json::json!({ MISC_SHOP_TAG: tag }).to_string()
+/// The shop tags of every key in a station's key list.
+pub fn station_tags(public_key_list: &str) -> Vec<String> {
+    public_keys(public_key_list)
+        .iter()
+        .map(|k| shop_tag(k))
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
-/// Shop tag from a `PeerDiscovery.misc` payload, or an empty string.
-pub fn decode_discovery_misc(misc: &str) -> String {
-    if misc.is_empty() {
+/// `PeerDiscovery.misc` payload that advertises a station's shop tags.
+pub fn encode_discovery_misc(tags: &[String]) -> String {
+    if tags.is_empty() {
         return String::new();
     }
-    hbb_common::serde_json::from_str::<hbb_common::serde_json::Value>(misc)
+    hbb_common::serde_json::json!({ MISC_SHOP_TAG: tags.join(",") }).to_string()
+}
+
+/// Shop tags from a `PeerDiscovery.misc` payload; empty if there are none.
+pub fn decode_discovery_misc(misc: &str) -> Vec<String> {
+    if misc.is_empty() {
+        return Vec::new();
+    }
+    let Some(v) = hbb_common::serde_json::from_str::<hbb_common::serde_json::Value>(misc)
         .ok()
         .and_then(|v| v.get(MISC_SHOP_TAG)?.as_str().map(str::to_owned))
+    else {
+        return Vec::new();
+    };
+    v.split(',')
+        .map(|t| t.trim().to_lowercase())
         .filter(|t| t.len() == TAG_HEX_LEN && t.bytes().all(|b| b.is_ascii_hexdigit()))
-        .unwrap_or_default()
+        .take(MAX_STATION_KEYS)
+        .collect()
 }
 
-/// True when two tags are both set and equal.
-pub fn same_shop(a: &str, b: &str) -> bool {
-    !a.is_empty() && a.eq_ignore_ascii_case(b)
+/// True when `mine` is set and among `tags`.
+pub fn same_shop(mine: &str, tags: &[String]) -> bool {
+    !mine.is_empty() && tags.iter().any(|t| t.eq_ignore_ascii_case(mine))
 }
 
 /// Parses an address as the connection layer prints it, tolerating an IPv6
@@ -370,7 +438,9 @@ mod tests {
         assert!(server_options(&pk).is_err());
         assert!(station_options(&sk).is_err());
         assert!(station_options("").is_err());
-        assert!(clear_options().iter().all(|(_, v)| v.is_empty()));
+        assert!(clear_options()
+            .iter()
+            .all(|(k, v)| if *k == OPTION_SHOP_OFF { v == "Y" } else { v.is_empty() }));
     }
 
     #[test]
@@ -389,16 +459,52 @@ mod tests {
     #[test]
     fn discovery_misc_round_trip() {
         let (pk, _) = generate_keypair();
-        let tag = shop_tag(&pk);
-        assert_eq!(decode_discovery_misc(&encode_discovery_misc(&tag)), tag);
-        assert_eq!(encode_discovery_misc(""), "");
-        assert_eq!(decode_discovery_misc(""), "");
-        assert_eq!(decode_discovery_misc("not json"), "");
-        assert_eq!(decode_discovery_misc(r#"{"shop":1}"#), "");
-        assert_eq!(decode_discovery_misc(r#"{"shop":"zzzzzzzzzzzzzzzz"}"#), "");
-        assert_eq!(decode_discovery_misc(r#"{"shop":"abc"}"#), "");
-        assert!(same_shop(&tag, &tag.to_uppercase()));
-        assert!(!same_shop("", ""));
+        let (pk2, _) = generate_keypair();
+        let tags = station_tags(&format!("{},{}", pk, pk2));
+        assert_eq!(tags.len(), 2);
+        assert_eq!(decode_discovery_misc(&encode_discovery_misc(&tags)), tags);
+        assert_eq!(encode_discovery_misc(&[]), "");
+        assert!(decode_discovery_misc("").is_empty());
+        assert!(decode_discovery_misc("not json").is_empty());
+        assert!(decode_discovery_misc(r#"{"shop":1}"#).is_empty());
+        assert!(decode_discovery_misc(r#"{"shop":"zzzzzzzzzzzzzzzz"}"#).is_empty());
+        assert!(decode_discovery_misc(r#"{"shop":"abc"}"#).is_empty());
+        assert!(same_shop(&shop_tag(&pk2), &tags));
+        assert!(same_shop(&tags[0].to_uppercase(), &tags));
+        assert!(!same_shop("", &tags));
+        assert!(!same_shop(&shop_tag(&generate_keypair().0), &tags));
+    }
+
+    #[test]
+    fn station_accepts_several_pcs() {
+        let (pk1, sk1) = generate_keypair();
+        let (pk2, sk2) = generate_keypair();
+        let (_, sk3) = generate_keypair();
+        let list = add_station_key("", &pk1).unwrap();
+        let list = add_station_key(&list, &pk2.to_uppercase()).unwrap();
+        assert_eq!(add_station_key(&list, &pk1).unwrap(), list);
+        assert!(add_station_key(&list, "nope").is_err());
+        assert_eq!(public_keys(&list), vec![pk1.clone(), pk2.clone()]);
+        for sk in [&sk1, &sk2] {
+            let login = sign_login(sk, STATION, SALT, CHALLENGE).unwrap();
+            assert!(verify_login(&list, STATION, SALT, CHALLENGE, &login));
+        }
+        let other = sign_login(&sk3, STATION, SALT, CHALLENGE).unwrap();
+        assert!(!verify_login(&list, STATION, SALT, CHALLENGE, &other));
+        let mut full = String::new();
+        for _ in 0..MAX_STATION_KEYS {
+            full = add_station_key(&full, &generate_keypair().0).unwrap();
+        }
+        assert!(add_station_key(&full, &pk1).is_err());
+    }
+
+    #[test]
+    fn default_on_only_in_the_normal_app_until_turned_off() {
+        assert!(should_turn_on_by_default(false, "", "", ""));
+        assert!(!should_turn_on_by_default(true, "", "", ""));
+        assert!(!should_turn_on_by_default(false, "sk", "", ""));
+        assert!(!should_turn_on_by_default(false, "", "pk", ""));
+        assert!(!should_turn_on_by_default(false, "", "", "Y"));
     }
 
     #[test]

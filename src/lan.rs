@@ -223,7 +223,7 @@ fn send_query() -> ResultType<Vec<UdpSocket>> {
 fn wait_response(
     socket: UdpSocket,
     timeout: Option<std::time::Duration>,
-    tx: UnboundedSender<(config::DiscoveryPeer, String)>,
+    tx: UnboundedSender<(config::DiscoveryPeer, Vec<String>)>,
 ) -> ResultType<()> {
     let mut last_recv_time = Instant::now();
 
@@ -303,7 +303,7 @@ fn wait_response(
 
 fn spawn_wait_responses(
     sockets: Vec<UdpSocket>,
-) -> UnboundedReceiver<(config::DiscoveryPeer, String)> {
+) -> UnboundedReceiver<(config::DiscoveryPeer, Vec<String>)> {
     let (tx, rx) = unbounded_channel::<_>();
     for socket in sockets {
         let tx_clone = tx.clone();
@@ -319,7 +319,7 @@ fn spawn_wait_responses(
 }
 
 async fn handle_received_peers(
-    mut rx: UnboundedReceiver<(config::DiscoveryPeer, String)>,
+    mut rx: UnboundedReceiver<(config::DiscoveryPeer, Vec<String>)>,
 ) -> ResultType<()> {
     let mut peers = config::LanPeers::load().peers;
     // Only a shop server (it holds the secret key) pins stations.
@@ -338,8 +338,8 @@ async fn handle_received_peers(
     loop {
         tokio::select! {
             data = rx.recv() => match data {
-                Some((mut peer, shop_tag)) => {
-                    if shop::same_shop(&my_shop_tag, &shop_tag) && !shop_ids.contains(&peer.id) {
+                Some((mut peer, shop_tags)) => {
+                    if shop::same_shop(&my_shop_tag, &shop_tags) && !shop_ids.contains(&peer.id) {
                         shop_ids.push(peer.id.clone());
                     }
                     let in_response_set = !response_set.insert(peer.id.clone());
@@ -373,10 +373,14 @@ async fn handle_received_peers(
 }
 
 #[cfg(not(target_os = "ios"))]
-/// What a station puts in its discovery answer: the tag of its shop, derived
-/// from the shop public key it was set up with.
+/// What a station puts in its discovery answer: the tags of the PCs allowed to
+/// open it, derived from the shop public keys it was given. A timer PC
+/// advertises nothing.
 fn shop_discovery_misc() -> String {
-    shop::encode_discovery_misc(&shop::shop_tag(&Config::get_option(
+    if !Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        return String::new();
+    }
+    shop::encode_discovery_misc(&shop::station_tags(&Config::get_option(
         shop::OPTION_SHOP_PUBLIC_KEY,
     )))
 }
