@@ -436,6 +436,28 @@ impl Client {
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
         }
+        // A pinned shop station: go straight over the LAN, encrypted to the
+        // identity key remembered from an earlier connection. Needs neither the
+        // Timedesk server nor the internet; on any failure take the normal route.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some((ip, pk)) = crate::lan::shop_direct_target(peer) {
+            match Self::connect_shop_direct(peer, &ip, pk).await {
+                Ok(conn) => {
+                    log::info!("Connected to shop station {} directly at {}", peer, ip);
+                    return Ok((
+                        (conn, true, Some(pk.to_vec()), None, "TCP"),
+                        (0, "".to_owned()),
+                        false,
+                    ));
+                }
+                Err(err) => log::info!(
+                    "Direct LAN connection to shop station {} at {} failed ({}), using the normal route",
+                    peer,
+                    ip,
+                    err
+                ),
+            }
+        }
         // to-do: remember the port for each peer, so that we can retry easier
         if hbb_common::is_ip_str(peer) {
             return Ok((
@@ -1671,7 +1693,6 @@ impl Client {
         // Without a trusted identity (absent, or unverifiable under our configured root) no
         // binding is possible at all; WebRTC then proceeds like TCP's non-secure fallback —
         // DTLS-encrypted but reported unsecured. TCP/UDP/relay keep their existing behavior.
-        let is_webrtc = conn.is_webrtc();
         let mut sign_pk = None;
         let mut option_pk = None;
         if !signed_id_pk.is_empty() {
@@ -1687,6 +1708,27 @@ impl Client {
                 log::error!("Handshake failed: invalid public key from rendezvous server");
             }
         }
+        let res = Self::secure_connection_with(peer_id, sign_pk, option_pk, conn).await;
+        // A shop station reached over a connection our server vouched for:
+        // remember its identity key for direct LAN connections later.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Ok(Some(pk)) = res.as_ref() {
+            if conn.is_secured() {
+                crate::lan::remember_shop_station_key(peer_id, pk);
+            }
+        }
+        res
+    }
+
+    /// The handshake half of [`Self::secure_connection`], once the peer's
+    /// identity key is known (or known to be missing).
+    async fn secure_connection_with(
+        peer_id: &str,
+        sign_pk: Option<sign::PublicKey>,
+        option_pk: Option<Vec<u8>>,
+        conn: &mut Stream,
+    ) -> ResultType<Option<Vec<u8>>> {
+        let is_webrtc = conn.is_webrtc();
         let sign_pk = match sign_pk {
             Some(v) => v,
             None => {
@@ -1784,6 +1826,31 @@ impl Client {
             }
         }
         Ok(option_pk)
+    }
+
+    /// Opens an encrypted direct LAN connection to shop station `peer` at `ip`,
+    /// checking that it holds the identity key `pk` remembered for it.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    async fn connect_shop_direct(peer: &str, ip: &str, pk: [u8; 32]) -> ResultType<Stream> {
+        const SHOP_DIRECT_TIMEOUT: u64 = 3_000;
+        let addr = std::net::SocketAddr::new(
+            base::shop::parse_ip(ip).ok_or_else(|| anyhow!("invalid address {}", ip))?,
+            base::shop::shop_direct_port(),
+        );
+        let mut conn = connect_tcp_local(addr, None, SHOP_DIRECT_TIMEOUT).await?;
+        Self::secure_connection_with(
+            peer,
+            Some(sign::PublicKey(pk)),
+            Some(pk.to_vec()),
+            &mut conn,
+        )
+        .await?;
+        if !conn.is_secured() {
+            // Wrong ID or a new identity key (reinstalled station): the normal
+            // route checks it through the Timedesk server and updates the key.
+            bail!("station identity did not match");
+        }
+        Ok(conn)
     }
 
     /// Request a relay connection to the server.

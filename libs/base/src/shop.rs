@@ -35,6 +35,19 @@ pub const OPTION_SHOP_PUBLIC_KEY: &str = "timedesk-shop-public-key";
 /// which peers get a signed login.
 pub const OPTION_SHOP_PEERS: &str = "timedesk-shop-peers";
 
+/// Shop server, local (UI) config: JSON map of station ID to the identity
+/// public key (hex) seen the last time the server reached that station over a
+/// connection the Timedesk server vouched for. Lets the shop server connect
+/// straight over the LAN, still encrypted, while that server is unreachable.
+pub const OPTION_SHOP_STATION_KEYS: &str = "timedesk-shop-station-keys";
+
+/// TCP port a station listens on for its shop server's direct, encrypted LAN
+/// connections (21120 by default). Separate from direct IP access (21118),
+/// whose plain clients don't expect a key exchange.
+pub fn shop_direct_port() -> u16 {
+    (hbb_common::config::RENDEZVOUS_PORT + 4) as u16
+}
+
 /// Prefix of a shop login in `LoginRequest.password`. A normal password there
 /// is a 32 byte SHA-256, so the two can't be confused.
 pub const LOGIN_MAGIC: &[u8] = b"TDSHOP1:";
@@ -252,6 +265,31 @@ pub fn is_lan_ip_str(ip: &str) -> bool {
     parse_ip(ip).map_or(false, |ip| is_lan_ip(&ip))
 }
 
+/// Parses [`OPTION_SHOP_STATION_KEYS`]; anything malformed is dropped.
+pub fn parse_station_keys(s: &str) -> std::collections::BTreeMap<String, String> {
+    hbb_common::serde_json::from_str::<std::collections::BTreeMap<String, String>>(s)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(id, pk)| !id.is_empty() && from_hex(pk).map_or(false, |b| b.len() == 32))
+        .collect()
+}
+
+/// Serializes [`OPTION_SHOP_STATION_KEYS`].
+pub fn encode_station_keys(keys: &std::collections::BTreeMap<String, String>) -> String {
+    hbb_common::serde_json::to_string(keys).unwrap_or_default()
+}
+
+/// Hex form of a 32 byte identity key, or `None` for any other length.
+pub fn identity_key_hex(pk: &[u8]) -> Option<String> {
+    (pk.len() == 32).then(|| to_hex(pk))
+}
+
+/// The 32 byte identity key from its hex form.
+pub fn identity_key_bytes(pk_hex: &str) -> Option<[u8; 32]> {
+    let v = from_hex(pk_hex)?;
+    std::convert::TryInto::try_into(v).ok()
+}
+
 /// Parses the comma separated [`OPTION_SHOP_PEERS`] list.
 pub fn parse_peer_list(s: &str) -> Vec<String> {
     s.split(',')
@@ -393,6 +431,24 @@ mod tests {
         ] {
             assert!(!is_lan_ip_str(ip), "{} should not be LAN", ip);
         }
+    }
+
+    #[test]
+    fn station_keys_round_trip_and_drop_bad_entries() {
+        let pk = [7u8; 32];
+        let hex = identity_key_hex(&pk).unwrap();
+        assert_eq!(identity_key_bytes(&hex), Some(pk));
+        assert!(identity_key_hex(&[1u8; 31]).is_none());
+        assert!(identity_key_bytes("abcd").is_none());
+
+        let mut m = std::collections::BTreeMap::new();
+        m.insert("123".to_owned(), hex.clone());
+        assert_eq!(parse_station_keys(&encode_station_keys(&m)), m);
+        let messy = format!(r#"{{"123":"{}","":"{}","9":"zz","8":"abcd"}}"#, hex, hex);
+        assert_eq!(parse_station_keys(&messy), m);
+        assert!(parse_station_keys("").is_empty());
+        assert!(parse_station_keys("[1,2]").is_empty());
+        assert_eq!(shop_direct_port(), 21120);
     }
 
     #[test]

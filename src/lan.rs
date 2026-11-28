@@ -429,6 +429,56 @@ pub fn shop_login_for(peer_id: &str, salt: &str, challenge: &str) -> Option<Vec<
     shop::sign_login(&secret_key, peer_id, salt, challenge)
 }
 
+/// Remembers the identity key of shop station `peer_id`, verified through
+/// the Timedesk server, so later connections can go straight over the LAN.
+/// Does nothing unless this is a shop server and `peer_id` one of its stations.
+pub fn remember_shop_station_key(peer_id: &str, pk: &[u8]) {
+    if Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        return;
+    }
+    let known = shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS));
+    if !known.iter().any(|x| x == peer_id) {
+        return;
+    }
+    let Some(pk_hex) = shop::identity_key_hex(pk) else {
+        return;
+    };
+    let mut keys =
+        shop::parse_station_keys(&LocalConfig::get_option(shop::OPTION_SHOP_STATION_KEYS));
+    if keys.get(peer_id) == Some(&pk_hex) {
+        return;
+    }
+    log::info!("Remembered identity key of shop station {}", peer_id);
+    keys.insert(peer_id.to_owned(), pk_hex);
+    LocalConfig::set_option(
+        shop::OPTION_SHOP_STATION_KEYS.to_owned(),
+        shop::encode_station_keys(&keys),
+    );
+}
+
+/// Where to reach shop station `peer_id` directly: a LAN address it answered
+/// discovery from, and its remembered identity key. `None` unless this is a
+/// shop server that has reached the station through the Timedesk server once.
+pub fn shop_direct_target(peer_id: &str) -> Option<(String, [u8; 32])> {
+    if Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        return None;
+    }
+    let known = shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS));
+    if !known.iter().any(|x| x == peer_id) {
+        return None;
+    }
+    let keys = shop::parse_station_keys(&LocalConfig::get_option(shop::OPTION_SHOP_STATION_KEYS));
+    let pk = shop::identity_key_bytes(keys.get(peer_id)?)?;
+    let ip = config::LanPeers::load()
+        .peers
+        .into_iter()
+        .find(|p| p.id == peer_id)?
+        .ip_mac
+        .into_keys()
+        .find(|ip| shop::is_lan_ip_str(ip))?;
+    Some((ip, pk))
+}
+
 /// On a shop server, scans the LAN shortly after start and then every few
 /// minutes so new stations get pinned without opening the Discovered tab.
 /// Does nothing on machines without the shop secret key. Safe to call more

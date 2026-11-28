@@ -22,6 +22,19 @@ local admin and even on a shared diskless image.
   so shops whose MikroTik balancer spreads traffic across ISPs are covered.
 - Normal passwords keep working. Nothing changes until a key is set.
 
+## Working without the Timedesk server
+
+- The first time the shop server reaches a station through the Timedesk server,
+  it remembers that station's identity key (vouched for by the Timedesk server).
+- From then on it connects to the station straight over the LAN on TCP port
+  21120, encrypted to that remembered key, without the Timedesk server or the
+  internet. This also avoids multi-ISP load balancers entirely.
+- Stations only take these connections from LAN addresses, and only while a shop
+  public key is set. If the key doesn't match (for example the station was
+  reinstalled), the server falls back to the normal route and updates the key.
+- The Windows Firewall rule the installer adds is per program, so the port needs
+  no extra rule.
+
 ## Setup (run as admin on an installed Timedesk)
 
 On the shop server:
@@ -44,7 +57,7 @@ Other commands: `--shop public-key` prints the key, `--shop off` turns pairing o
   key can open every station.
 - Unencrypted connections (direct IP access, or a deployment without a server
   key) fall back to the normal password prompt.
-- Connecting to a pinned station by ID still needs the Timedesk server to look
-  it up.
+- A station must be reached once through the Timedesk server before the direct
+  LAN route works for it.
 - Each station needs its own Timedesk ID. Stations that boot from one diskless
   image with the same ID show up as one PC.
