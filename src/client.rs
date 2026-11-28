@@ -4720,6 +4720,42 @@ pub async fn handle_hash(
             lc.write().unwrap().password_source = PasswordSource::SharedAb(shared_password);
         }
     }
+    // Shop station found on the LAN: this shop server signs the station's
+    // challenge instead of sending a password. Nothing is saved, and on any
+    // machine without the shop secret key this is `None`.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let shop_login = if password.is_empty()
+        && !lc.read().unwrap().skips_saved_password()
+        // Terminal-as-admin needs OS credentials typed in; leave it alone.
+        && !(lc.read().unwrap().is_terminal_admin
+            && lc.read().unwrap().conn_type.eq(&ConnType::TERMINAL))
+    {
+        let id = lc.read().unwrap().id.clone();
+        crate::lan::shop_login_for(&id, &hash.salt, &hash.challenge)
+    } else {
+        None
+    };
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let shop_login: Option<Vec<u8>> = None;
+    if let Some(shop_login) = shop_login {
+        log::info!("Logging in to shop station with the shop key");
+        lc.write().unwrap().password_source = Default::default();
+        if let Err(error) = send_login(
+            lc.clone(),
+            String::new(),
+            String::new(),
+            shop_login,
+            trust,
+            peer,
+        )
+        .await
+        {
+            interface.on_error(&error.to_string());
+            return false;
+        }
+        lc.write().unwrap().hash = hash;
+        return true;
+    }
     // peer config password
     if password.is_empty() {
         password = lc.read().unwrap().config.password.clone();

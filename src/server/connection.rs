@@ -2677,7 +2677,39 @@ impl Connection {
         state.failures = 0;
     }
 
+    /// True when this login is a shop server's signed login that this machine
+    /// may check: it is set up as a shop station and the peer is on the LAN.
+    /// A peer coming through a public relay or the internet never gets here.
+    fn is_shop_lan_login(&self) -> bool {
+        base::shop::is_shop_login(&self.lr.password)
+            && !Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY).is_empty()
+            && base::shop::is_lan_ip_str(&self.ip)
+    }
+
     fn validate_password(&mut self, allow_permanent_password: bool) -> bool {
+        if base::shop::is_shop_login(&self.lr.password) {
+            // Never fall through: a shop login is not a password hash.
+            if !self.is_shop_lan_login() {
+                log::warn!("Refused shop login from non-LAN address {}", self.ip);
+                return false;
+            }
+            let ok = base::shop::verify_login(
+                &Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY),
+                &Config::get_id(),
+                &self.hash.salt,
+                &self.hash.challenge,
+                &self.lr.password,
+            );
+            if ok {
+                // Reported as a permanent password so audit consumers that only
+                // know the existing values keep working.
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+                log::info!("Shop server logged in from LAN address {}", self.ip);
+            } else {
+                log::warn!("Shop login from {} failed signature check", self.ip);
+            }
+            return ok;
+        }
         if password::temporary_enabled() {
             let password = password::temporary_password();
             if self.validate_password_plain(&password) {
@@ -3099,8 +3131,15 @@ impl Connection {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
-                || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
+            // A shop server on the LAN sends a signed login; let it reach the
+            // check even where the station only takes clicks, so the shop never
+            // waits for someone at the station to accept.
+            let shop_login_attempt = self.is_shop_lan_login();
+            if !shop_login_attempt
+                && ((password::approve_mode() == ApproveMode::Click
+                    && !allow_logon_screen_password)
+                    || password::approve_mode() == ApproveMode::Both
+                        && !password::has_valid_password())
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {

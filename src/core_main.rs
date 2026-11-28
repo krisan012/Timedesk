@@ -543,6 +543,61 @@ pub fn core_main() -> Option<CoreMainAction> {
                 println!("Installation and administrative privileges required!");
             }
             return None;
+        } else if args[0] == "--shop" {
+            // Shop pairing, see `base::shop`:
+            //   --shop server             make this the shop server (new key pair)
+            //   --shop server <secret>    restore the shop server from its secret key
+            //   --shop station <public>   make this a timer PC of that shop
+            //   --shop public-key         print the key to give the stations
+            //   --shop off
+            if !(crate::platform::is_installed() && is_root()) {
+                println!("Installation and administrative privileges required!");
+                return None;
+            }
+            let role = args.get(1).map(String::as_str).unwrap_or_default();
+            let key = args.get(2).map(String::as_str).unwrap_or_default();
+            if role == "public-key" {
+                let options = crate::ipc::get_options();
+                let pk = options
+                    .get(base::shop::OPTION_SHOP_PUBLIC_KEY)
+                    .cloned()
+                    .unwrap_or_default();
+                println!("{}", pk);
+                return None;
+            }
+            if is_cli_setting_change_disabled() {
+                println!("Settings are disabled!");
+                return None;
+            }
+            let options = match role {
+                "off" => Ok(base::shop::clear_options()),
+                "server" if key.is_empty() => {
+                    let (_, sk) = base::shop::generate_keypair();
+                    base::shop::server_options(&sk)
+                }
+                "server" => base::shop::server_options(key),
+                "station" => base::shop::station_options(key),
+                _ => Err("Usage: --shop server [<secret-key>] | --shop station <public-key> | --shop public-key | --shop off".to_owned()),
+            };
+            match options {
+                Ok(options) => {
+                    let mut public_key = String::new();
+                    for (k, v) in options {
+                        if k == base::shop::OPTION_SHOP_PUBLIC_KEY {
+                            public_key = v.clone();
+                        }
+                        crate::ipc::set_option(k, &v);
+                    }
+                    if role == "server" {
+                        println!("Shop public key (run `--shop station <key>` on each timer PC):");
+                        println!("{}", public_key);
+                    } else {
+                        println!("Done!");
+                    }
+                }
+                Err(err) => println!("{}", err),
+            }
+            return None;
         } else if args[0] == "--assign" {
             if config::Config::no_register_device() {
                 println!("Cannot assign an unregistrable device!");
@@ -890,6 +945,7 @@ fn is_user_main_ipc_scope_cli_command(args: &[String]) -> bool {
             | Some("--set-id")
             | Some("--config")
             | Some("--option")
+            | Some("--shop")
             | Some("--assign")
             | Some("--deploy")
     )

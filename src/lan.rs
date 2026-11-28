@@ -3,8 +3,7 @@ use hbb_common::whoami;
 use hbb_common::{
     allow_err,
     anyhow::bail,
-    config::Config,
-    config::{self, RENDEZVOUS_PORT},
+    config::{self, Config, LocalConfig, RENDEZVOUS_PORT},
     log,
     protobuf::Message as _,
     rendezvous_proto::*,
@@ -20,6 +19,8 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket},
     time::Instant,
 };
+
+use base::shop;
 
 type Message = RendezvousMessage;
 
@@ -59,6 +60,7 @@ pub(super) fn start_listening() -> ResultType<()> {
                                     hostname,
                                     username: crate::platform::get_active_username(),
                                     platform: whoami::platform().to_string(),
+                                    misc: shop_discovery_misc(),
                                     ..Default::default()
                                 };
                                 msg_out.set_peer_discovery(peer);
@@ -221,7 +223,7 @@ fn send_query() -> ResultType<Vec<UdpSocket>> {
 fn wait_response(
     socket: UdpSocket,
     timeout: Option<std::time::Duration>,
-    tx: UnboundedSender<config::DiscoveryPeer>,
+    tx: UnboundedSender<(config::DiscoveryPeer, String)>,
 ) -> ResultType<()> {
     let mut last_recv_time = Instant::now();
 
@@ -271,16 +273,20 @@ fn wait_response(
                             };
 
                             if local_mac.is_empty() && p.mac.is_empty() || local_mac != p.mac {
-                                allow_err!(tx.send(config::DiscoveryPeer {
-                                    id: p.id.clone(),
-                                    ip_mac: HashMap::from([
-                                        (addr.ip().to_string(), p.mac.clone(),)
-                                    ]),
-                                    username: p.username.clone(),
-                                    hostname: p.hostname.clone(),
-                                    platform: p.platform.clone(),
-                                    online: true,
-                                }));
+                                allow_err!(tx.send((
+                                    config::DiscoveryPeer {
+                                        id: p.id.clone(),
+                                        ip_mac: HashMap::from([(
+                                            addr.ip().to_string(),
+                                            p.mac.clone(),
+                                        )]),
+                                        username: p.username.clone(),
+                                        hostname: p.hostname.clone(),
+                                        platform: p.platform.clone(),
+                                        online: true,
+                                    },
+                                    shop::decode_discovery_misc(&p.misc),
+                                )));
                             }
                         }
                     }
@@ -295,7 +301,9 @@ fn wait_response(
     Ok(())
 }
 
-fn spawn_wait_responses(sockets: Vec<UdpSocket>) -> UnboundedReceiver<config::DiscoveryPeer> {
+fn spawn_wait_responses(
+    sockets: Vec<UdpSocket>,
+) -> UnboundedReceiver<(config::DiscoveryPeer, String)> {
     let (tx, rx) = unbounded_channel::<_>();
     for socket in sockets {
         let tx_clone = tx.clone();
@@ -310,8 +318,17 @@ fn spawn_wait_responses(sockets: Vec<UdpSocket>) -> UnboundedReceiver<config::Di
     rx
 }
 
-async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>) -> ResultType<()> {
+async fn handle_received_peers(
+    mut rx: UnboundedReceiver<(config::DiscoveryPeer, String)>,
+) -> ResultType<()> {
     let mut peers = config::LanPeers::load().peers;
+    // Only a shop server (it holds the secret key) pins stations.
+    let my_shop_tag = if Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        String::new()
+    } else {
+        shop::shop_tag(&Config::get_option(shop::OPTION_SHOP_PUBLIC_KEY))
+    };
+    let mut shop_ids = Vec::new();
     peers.iter_mut().for_each(|peer| {
         peer.online = false;
     });
@@ -321,7 +338,10 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
     loop {
         tokio::select! {
             data = rx.recv() => match data {
-                Some(mut peer) => {
+                Some((mut peer, shop_tag)) => {
+                    if shop::same_shop(&my_shop_tag, &shop_tag) && !shop_ids.contains(&peer.id) {
+                        shop_ids.push(peer.id.clone());
+                    }
                     let in_response_set = !response_set.insert(peer.id.clone());
                     if let Some(pos) = peers.iter().position(|x| x.is_same_peer(&peer) ) {
                         let peer1 = peers.remove(pos);
@@ -348,5 +368,83 @@ async fn handle_received_peers(mut rx: UnboundedReceiver<config::DiscoveryPeer>)
     config::LanPeers::store(&peers);
     #[cfg(feature = "flutter")]
     crate::flutter_ffi::main_load_lan_peers();
+    pin_shop_stations(&shop_ids);
     Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+/// What a station puts in its discovery answer: the tag of its shop, derived
+/// from the shop public key it was set up with.
+fn shop_discovery_misc() -> String {
+    shop::encode_discovery_misc(&shop::shop_tag(&Config::get_option(
+        shop::OPTION_SHOP_PUBLIC_KEY,
+    )))
+}
+
+/// Pins newly found stations of this shop to Favorites and remembers them as
+/// shop stations. A station is pinned only the first time it is seen, so one
+/// the owner unpins stays unpinned.
+fn pin_shop_stations(found: &[String]) {
+    if found.is_empty() {
+        return;
+    }
+    let mut known = shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS));
+    let mut fav = LocalConfig::get_fav();
+    let mut fav_changed = false;
+    let mut known_changed = false;
+    for id in found {
+        if known.contains(id) {
+            continue;
+        }
+        known.push(id.clone());
+        known_changed = true;
+        if !fav.contains(id) {
+            fav.push(id.clone());
+            fav_changed = true;
+        }
+        log::info!("Pinned shop station {} found on the LAN", id);
+    }
+    if known_changed {
+        LocalConfig::set_option(shop::OPTION_SHOP_PEERS.to_owned(), known.join(","));
+    }
+    if fav_changed {
+        LocalConfig::set_fav(fav);
+        #[cfg(feature = "flutter")]
+        crate::flutter_ffi::main_load_fav_peers();
+    }
+}
+
+/// The signed login this shop server sends to `peer_id` for one connection,
+/// when `peer_id` is one of the shop's stations found on the LAN. `None`
+/// otherwise, including on every machine that doesn't hold the secret key.
+pub fn shop_login_for(peer_id: &str, salt: &str, challenge: &str) -> Option<Vec<u8>> {
+    let secret_key = Config::get_option(shop::OPTION_SHOP_SECRET_KEY);
+    if secret_key.is_empty() {
+        return None;
+    }
+    let known = shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS));
+    if !known.iter().any(|x| x == peer_id) {
+        return None;
+    }
+    shop::sign_login(&secret_key, peer_id, salt, challenge)
+}
+
+/// On a shop server, scans the LAN shortly after start and then every few
+/// minutes so new stations get pinned without opening the Discovered tab.
+/// Does nothing on machines without the shop secret key. Safe to call more
+/// than once.
+pub fn start_shop_discovery() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| {
+            // Give the UI time to sync options from the service first.
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            loop {
+                if !Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+                    allow_err!(discover());
+                }
+                std::thread::sleep(std::time::Duration::from_secs(5 * 60));
+            }
+        });
+    });
 }
