@@ -382,7 +382,7 @@ fn shop_discovery_misc() -> String {
 }
 
 /// Remembers newly found stations of this shop. They are listed in their own
-/// "Shop PCs" section on the home page, kept out of Favorites and the history.
+/// "LAN" section on the home page, kept out of Favorites and the history.
 fn pin_shop_stations(found: &[String]) {
     if found.is_empty() {
         return;

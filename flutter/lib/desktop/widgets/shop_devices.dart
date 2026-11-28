@@ -75,7 +75,7 @@ class _ShopDevicesState extends State<ShopDevices> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (shop.isNotEmpty) ...[
-                  _label('Shop PCs', hint),
+                  _label('LAN', hint),
                   _grid(shop).marginOnly(bottom: 16),
                 ],
                 if (others.isNotEmpty) ...[
