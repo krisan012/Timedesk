@@ -2,7 +2,7 @@
 
 For computer shops where the staff **timer PC** controls the **shop server**
 (often headless) over the shop LAN. The timer PC finds the shop's managed PCs,
-pins them to Favorites, and opens them without a password. Nobody else on the
+lists them in a "Shop PCs" section on the home page, and opens them without a password. Nobody else on the
 LAN, including customers with local admin on their own PCs, can use this to
 reach anything.
 
@@ -16,8 +16,8 @@ Roles:
 ## How it works
 
 - Managed PCs add a shop tag (a hash of the public key) to their LAN discovery
-  answer. The timer PC pins every PC with its tag the first time it sees it, and
-  scans again every 5 minutes. A PC you unpin stays unpinned.
+  answer. The timer PC lists every PC with its tag in "Shop PCs" (kept out of
+  Favorites and the Recent history) and scans again every 5 minutes.
 - To log in, the timer PC signs the managed PC's ID plus the fresh salt and
   challenge of that connection. The managed PC verifies the signature. A signed
   login can't be replayed or reused on another PC.
@@ -57,7 +57,7 @@ server needs no screen):
 
     timedesk --shop managed <public-key>
 
-Then on the timer PC, open Timedesk: the server shows up pinned in Favorites.
+Then on the timer PC, open Timedesk: the server shows up under "Shop PCs".
 The first connection needs the Timedesk server online; after that the LAN route
 works even when it isn't.
 

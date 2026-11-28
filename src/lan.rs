@@ -381,37 +381,35 @@ fn shop_discovery_misc() -> String {
     )))
 }
 
-/// Pins newly found stations of this shop to Favorites and remembers them as
-/// shop stations. A station is pinned only the first time it is seen, so one
-/// the owner unpins stays unpinned.
+/// Remembers newly found stations of this shop. They are listed in their own
+/// "Shop PCs" section on the home page, kept out of Favorites and the history.
 fn pin_shop_stations(found: &[String]) {
     if found.is_empty() {
         return;
     }
     let mut known = shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS));
-    let mut fav = LocalConfig::get_fav();
-    let mut fav_changed = false;
-    let mut known_changed = false;
+    let mut changed = false;
     for id in found {
-        if known.contains(id) {
-            continue;
+        if !known.contains(id) {
+            known.push(id.clone());
+            changed = true;
+            log::info!("Found shop station {} on the LAN", id);
         }
-        known.push(id.clone());
-        known_changed = true;
-        if !fav.contains(id) {
-            fav.push(id.clone());
-            fav_changed = true;
-        }
-        log::info!("Pinned shop station {} found on the LAN", id);
     }
-    if known_changed {
+    if changed {
         LocalConfig::set_option(shop::OPTION_SHOP_PEERS.to_owned(), known.join(","));
-    }
-    if fav_changed {
-        LocalConfig::set_fav(fav);
         #[cfg(feature = "flutter")]
-        crate::flutter_ffi::main_load_fav_peers();
+        crate::flutter_ffi::main_load_recent_peers();
     }
+}
+
+/// IDs of this shop's stations found on the LAN; empty on any machine that
+/// doesn't hold the shop secret key.
+pub fn shop_peer_ids() -> Vec<String> {
+    if Config::get_option(shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+        return Vec::new();
+    }
+    shop::parse_peer_list(&LocalConfig::get_option(shop::OPTION_SHOP_PEERS))
 }
 
 /// The signed login this shop server sends to `peer_id` for one connection,

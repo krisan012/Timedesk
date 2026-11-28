@@ -1524,7 +1524,15 @@ pub fn main_load_recent_peers() {
     };
 
     if peer_config_path_ready() {
-        let vec_id_modified_time_path = PeerConfig::get_vec_id_modified_time_path(&None);
+        let mut vec_id_modified_time_path = PeerConfig::get_vec_id_modified_time_path(&None);
+        // Shop PCs have their own section on the home page, not the history.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let shop_peers = crate::lan::shop_peer_ids();
+            if !shop_peers.is_empty() {
+                vec_id_modified_time_path.retain(|(id, _, _)| !shop_peers.contains(id));
+            }
+        }
         if vec_id_modified_time_path.is_empty() {
             push_to_flutter("".to_owned(), None);
             return;
