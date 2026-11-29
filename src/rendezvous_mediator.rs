@@ -334,6 +334,10 @@ impl RendezvousMediator {
         tokio::spawn(async move {
             direct_server(server_cloned).await;
         });
+        let server_cloned = server.clone();
+        tokio::spawn(async move {
+            shop_direct_server(server_cloned).await;
+        });
         #[cfg(target_os = "android")]
         let start_lan_listening = true;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1473,6 +1477,76 @@ async fn direct_server(server: ServerPtr) {
             }
         } else {
             sleep(1.).await;
+        }
+    }
+}
+
+/// On a shop station, accepts its shop server's direct LAN connections on
+/// `base::shop::shop_direct_port()`. Unlike direct IP access these always run
+/// the identity handshake, so the session is encrypted to this station's
+/// identity key, and only LAN addresses are let in. Runs only while a shop
+/// public key is set and this PC isn't a timer PC.
+async fn shop_direct_server(server: ServerPtr) {
+    let port = base::shop::shop_direct_port();
+    let mut listener = None;
+    loop {
+        // Stations only: a timer PC (it holds the secret key) is never opened this way.
+        let enabled = !Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY).is_empty()
+            && Config::get_option(base::shop::OPTION_SHOP_SECRET_KEY).is_empty()
+            && !option2bool("stop-service", &Config::get_option("stop-service"));
+        if !enabled {
+            if listener.take().is_some() {
+                log::info!("Exit shop direct listen");
+            }
+            sleep(1.).await;
+            continue;
+        }
+        if listener.is_none() {
+            match hbb_common::tcp::listen_any(port).await {
+                Ok(l) => {
+                    log::info!("Shop direct server listening on: {:?}", l.local_addr());
+                    listener = Some(l);
+                }
+                Err(err) => {
+                    log::error!(
+                        "Failed to start shop direct server on port {}: {}",
+                        port,
+                        err
+                    );
+                    sleep(30.).await;
+                    continue;
+                }
+            }
+        }
+        let Some(l) = listener.as_mut() else {
+            continue;
+        };
+        if let Ok(Ok((stream, addr))) = hbb_common::timeout(1000, l.accept()).await {
+            if !base::shop::is_lan_ip(&addr.ip()) {
+                log::warn!(
+                    "Refused shop direct connection from non-LAN address {}",
+                    addr
+                );
+                continue;
+            }
+            stream.set_nodelay(true).ok();
+            log::info!("shop direct access from {}", addr);
+            let local_addr = stream
+                .local_addr()
+                .unwrap_or(Config::get_any_listen_addr(true));
+            let server = server.clone();
+            tokio::spawn(async move {
+                allow_err!(
+                    crate::server::create_tcp_connection(
+                        server,
+                        hbb_common::Stream::from(stream, local_addr),
+                        addr,
+                        true,
+                        ConnectionMeta::default(),
+                    )
+                    .await
+                );
+            });
         }
     }
 }

@@ -1770,6 +1770,15 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                         }
                         self.handler.handle_peer_info(pi);
+                        // A Timedesk PC on the LAN opened with its password from
+                        // a shop timer PC: offer to add it to the shop.
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                        if self.handler.is_default()
+                            && !self.handler.lc.read().unwrap().shop_login
+                            && crate::lan::shop_pair_candidate(&self.handler.get_id())
+                        {
+                            self.handler.msgbox("shop-pair-ask", "", "", "");
+                        }
                         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
                         self.check_clipboard_file_context();
                         if self.handler.is_default() {
@@ -2351,6 +2360,51 @@ impl<T: InvokeUiSession> Remote<T> {
                                 s.cursor_embedded,
                                 scale,
                             );
+                        }
+                    }
+                    Some(misc::Union::ServerPasswordDefault(true)) => {
+                        // Opened with the default server password: ask for an
+                        // easy-to-remember one. Adding the PC to LAN access
+                        // waits until it is set.
+                        if self.handler.is_default() {
+                            self.handler.msgbox("server-password-set", "", "", "");
+                        }
+                    }
+                    Some(misc::Union::ServerPasswordResult(err)) => {
+                        if err.is_empty() {
+                            // Next step on a staff PC: open it without a
+                            // password from now on.
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            let ask_pair = !self.handler.lc.read().unwrap().shop_login
+                                && crate::lan::shop_pair_candidate(&self.handler.get_id());
+                            #[cfg(any(target_os = "android", target_os = "ios"))]
+                            let ask_pair = false;
+                            if ask_pair {
+                                self.handler.msgbox("shop-pair-ask", "", "", "");
+                            } else {
+                                self.handler.msgbox(
+                                    "custom-nocancel-info",
+                                    "Saved",
+                                    "Server password saved. You can change it anytime in the TimeDesk window on this PC.",
+                                    "",
+                                );
+                            }
+                        } else {
+                            self.handler.msgbox("server-password-set", "", &err, "");
+                        }
+                    }
+                    Some(misc::Union::ShopPairResult(err)) => {
+                        if err.is_empty() {
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            crate::lan::add_shop_peer(&self.handler.get_id());
+                            self.handler.msgbox(
+                                "custom-nocancel-info",
+                                "Done",
+                                "Next time this PC opens without a password.",
+                                "",
+                            );
+                        } else {
+                            self.handler.msgbox("custom-nocancel-error", "Couldn't turn on", &err, "");
                         }
                     }
                     Some(misc::Union::CloseReason(c)) => {

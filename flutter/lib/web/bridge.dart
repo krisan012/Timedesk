@@ -1375,6 +1375,42 @@ class RustdeskImpl {
         () => js.context.callMethod('setByName', ['send_mouse', msg]));
   }
 
+  // Shop pairing is desktop only.
+  Future<void> sessionShopPair(
+      {required UuidValue sessionId, required bool accept, dynamic hint}) {
+    return Future.value();
+  }
+
+  // The server password is TimeDesk Host (desktop) only.
+  Future<void> sessionSetServerPassword(
+      {required UuidValue sessionId, required String password, dynamic hint}) {
+    return Future.value();
+  }
+
+  bool mainServerPasswordEnabled({dynamic hint}) {
+    return false;
+  }
+
+  bool mainServerPasswordIsDefault({dynamic hint}) {
+    return false;
+  }
+
+  Future<String> mainSetServerPassword({required String password, dynamic hint}) {
+    return Future.value('');
+  }
+
+  String mainShopRole({dynamic hint}) {
+    return '';
+  }
+
+  Future<String> mainShopMakeTimer({dynamic hint}) {
+    return Future.value('');
+  }
+
+  Future<void> mainShopLeave({dynamic hint}) {
+    return Future.value();
+  }
+
   Future<void> sessionRestartRemoteDevice(
       {required UuidValue sessionId, dynamic hint}) {
     return Future(() => js.context.callMethod('setByName', ['restart']));

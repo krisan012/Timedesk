@@ -571,6 +571,29 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Message(LoginConfigHandler::refresh()));
     }
 
+    /// The new server password typed into the "Set a server password" question.
+    pub fn set_server_password(&self, password: String) {
+        let msg = self.lc.read().unwrap().set_server_password(password);
+        self.send(Data::Message(msg));
+    }
+
+    /// Answer to the "Add this PC to your shop?" question.
+    pub fn shop_pair(&self, accept: bool) {
+        let id = self.get_id();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if accept {
+            let public_key = crate::lan::shop_public_key();
+            if !public_key.is_empty() {
+                let msg = self.lc.read().unwrap().shop_pair(public_key);
+                self.send(Data::Message(msg));
+            }
+        } else {
+            crate::lan::decline_shop_pair(&id);
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let _ = (id, accept);
+    }
+
     pub fn restart_remote_device(&self) {
         let mut lc = self.lc.write().unwrap();
         lc.mark_restarting_remote_device();

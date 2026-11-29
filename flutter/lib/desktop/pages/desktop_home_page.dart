@@ -63,6 +63,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // TimeDesk Host: the permanent password card turns into the Set password
   // form in place; a separate window took seconds to start.
   final _editingPassword = false.obs;
+  // TimeDesk Host: the server password (LAN only) and whether it is still
+  // the default "1".
+  final _serverPasswordDefault = bind.mainServerPasswordIsDefault().obs;
+  final _editingServerPassword = false.obs;
 
   @override
   Widget build(BuildContext context) {
@@ -188,6 +192,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ],
       ).paddingOnly(left: 12, right: 24, top: 8, bottom: 14),
       _buildAddressCard(context),
+      if (bind.mainServerPasswordEnabled())
+        Obx(() {
+          _fitHostWindowAfterFrame();
+          return _hostCard(
+              context,
+              _editingServerPassword.value
+                  ? ServerPasswordForm(onDone: () {
+                      _editingServerPassword.value = false;
+                      _serverPasswordDefault.value =
+                          bind.mainServerPasswordIsDefault();
+                    }).paddingOnly(left: 12, top: 10, right: 12, bottom: 10)
+                  : _buildServerPasswordRow(context));
+        }),
       Obx(() {
         _fitHostWindowAfterFrame();
         if (!_showPermanentPassword.value) return const SizedBox.shrink();
@@ -544,6 +561,50 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  // Server password: what PCs on this LAN type to open this PC. Shown, not
+  // hidden behind a toggle like the permanent password, because the shop sets
+  // and uses it.
+  Widget _buildServerPasswordRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: AutoSizeText(
+                  translate("Server password").toUpperCase(),
+                  style: _macCaption(context).copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.9),
+                  maxLines: 1,
+                ),
+              ),
+              _boxIconButton(context,
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Change server password',
+                  onTap: () => _editingServerPassword.value = true),
+            ],
+          ),
+          Text(
+            _serverPasswordDefault.value
+                ? translate('"1" (default). Choose your own.')
+                : '●●●●●●  ${translate("Set")}',
+            style: _serverPasswordDefault.value
+                ? _macCaption(context).copyWith(fontSize: 13)
+                : const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          ).marginOnly(top: 4),
+          Text(
+            translate('PCs on this LAN open this PC with it.'),
+            style: _macCaption(context).copyWith(fontSize: 11),
+          ).marginOnly(top: 2),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPermanentPasswordToggle(BuildContext context) {
     return Align(
       alignment: Alignment.centerRight,
@@ -862,6 +923,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       if (bind.isIncomingOnly()) {
         _permanentPasswordSet.value =
             (await bind.mainGetCommon(key: "permanent-password-set")) == "true";
+        _serverPasswordDefault.value = bind.mainServerPasswordIsDefault();
         final notice = await bind.mainGetOption(key: 'timedesk-notice');
         if (notice != timedeskNotice) {
           timedeskNotice = notice;

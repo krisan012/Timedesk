@@ -19,6 +19,7 @@ import '../../common/widgets/autocomplete.dart';
 import '../../models/platform_model.dart';
 import '../../common/widgets/peer_card.dart';
 import '../widgets/recent_devices.dart';
+import '../widgets/shop_devices.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 
 class OnlineStatusWidget extends StatefulWidget {
@@ -312,6 +313,7 @@ class _ConnectionPageState extends State<ConnectionPage>
             child: Column(
           children: [
             _buildRemoteIDTextField(context),
+            const ShopDevices().paddingOnly(left: 12, right: 24, top: 4),
             Expanded(
                 child: RecentDevices(onSeeAll: widget.onSeeAll)
                     .paddingOnly(left: 12, right: 24, top: 4)),

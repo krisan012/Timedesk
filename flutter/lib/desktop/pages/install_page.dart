@@ -69,6 +69,12 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   final RxBool startmenu = true.obs;
   final RxBool desktopicon = true.obs;
   final RxBool printer = false.obs;
+  // TimeDesk: turns LAN access on for the PC that opens the shop server
+  // (Settings > Security > LAN access does the same later).
+  final RxBool lanDiscovery = false.obs;
+  // TimeDesk Host: the server password PCs on this LAN use. Empty keeps the
+  // default "1", and whoever first opens the server with it is asked to set one.
+  final serverPassword = TextEditingController();
   final RxBool showProgress = false.obs;
   final RxBool btnEnabled = true.obs;
   final RxBool cancelEnabled = true.obs;
@@ -119,6 +125,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   @override
   void dispose() {
     windowManager.removeListener(this);
+    serverPassword.dispose();
     super.dispose();
   }
 
@@ -212,6 +219,22 @@ class _InstallPageBodyState extends State<_InstallPageBody>
               Option(desktopicon, label: 'Create desktop icon')
                   .marginOnly(bottom: 7),
               Option(printer, label: 'Install {$appName} Printer'),
+              if (bind.mainServerPasswordEnabled())
+                TextField(
+                  controller: serverPassword,
+                  maxLength: bind.mainMaxEncryptLen(),
+                  decoration: InputDecoration(
+                    labelText: translate('Server password (for PCs on this LAN)'),
+                    helperText: translate(
+                        'Pick something easy to remember. You can change it anytime in the TimeDesk window. Leave empty to keep "1".'),
+                    counterText: '',
+                  ),
+                ).marginOnly(top: 7, right: 10),
+              if (!bind.isIncomingOnly())
+                Option(lanDiscovery,
+                        label:
+                            'LAN discovery: find your shop server on this LAN and open it without a password')
+                    .marginOnly(top: 7),
               Container(
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -300,8 +323,18 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   Future<void> install() async {
     if (!btnEnabled.value) return;
     final installPath = controller.text;
-    do_install() {
+    do_install() async {
       btnEnabled.value = false;
+      // Saved before installing so the installed copy starts with it.
+      final pass = serverPassword.text.trim();
+      if (pass.isNotEmpty && bind.mainServerPasswordEnabled()) {
+        final err = await bind.mainSetServerPassword(password: pass);
+        if (err.isNotEmpty) showToast(translate(err));
+      }
+      if (lanDiscovery.value && bind.mainShopRole() != 'timer') {
+        final err = await bind.mainShopMakeTimer();
+        if (err.isNotEmpty) showToast(translate(err));
+      }
       cancelEnabled.value = false;
       showProgress.value = true;
       String args = '';
@@ -316,7 +349,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
       final confirmed =
           await confirmInstallDirectory(this.context, targetPath: installPath);
       if (!mounted || !confirmed) return;
-      do_install();
+      await do_install();
     } finally {
       if (mounted && !showProgress.value) btnEnabled.value = true;
     }

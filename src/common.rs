@@ -2596,6 +2596,26 @@ pub fn is_timedesk_host() -> bool {
         .unwrap_or(false)
 }
 
+/// Whether this PC takes the server password (`base::server_password`): only
+/// TimeDesk Host, the shop server.
+pub fn server_password_enabled() -> bool {
+    is_timedesk_host()
+}
+
+/// This PC's server password, or the default "1" while nobody has set one.
+pub fn server_password() -> String {
+    base::server_password::from_stored(&config::Config::get_option(
+        base::server_password::OPTION_SERVER_PASSWORD,
+    ))
+}
+
+/// True while this PC still has the default server password.
+pub fn server_password_is_default() -> bool {
+    base::server_password::is_default(&config::Config::get_option(
+        base::server_password::OPTION_SERVER_PASSWORD,
+    ))
+}
+
 fn init_timedesk_host_mode(dir: &std::path::Path) {
     if dir.join(TIMEDESK_HOST_MARKER).is_file() {
         config::HARD_SETTINGS
