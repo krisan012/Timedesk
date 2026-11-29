@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      # TimeDesk releases, e.g. timedesk-2026.11.27. RustDesk's v1.2.3 tags would also start the F-Droid job.
+      # TimeDesk releases, e.g. timedesk-1.0.0. RustDesk's v1.2.3 tags would also start the F-Droid job.
       - 'timedesk-*'
 
 jobs:

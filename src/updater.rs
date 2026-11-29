@@ -1,5 +1,6 @@
 mod artifact;
 mod download;
+pub mod timedesk;
 
 use crate::common::do_check_software_update;
 use artifact::verified_update_artifact_from_release_page_url;
@@ -188,8 +189,8 @@ fn start_auto_update_check_(rx_msg: Receiver<UpdateMsg>) {
 
 fn check_update(manually: bool) -> ResultType<()> {
     // TimeDesk: this updater only knows RustDesk's update server and releases,
-    // so it could swap TimeDesk for RustDesk. Off until TimeDesk has its own
-    // update feed.
+    // so it could swap TimeDesk for RustDesk. TimeDesk updates itself through
+    // its check-in instead (updater/timedesk.rs).
     if crate::is_custom_client() {
         return Ok(());
     }
