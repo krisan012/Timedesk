@@ -8,7 +8,7 @@ Installed TimeDesk (normal and Host) on Windows updates itself from the `timedes
 1. **Release build.** A `timedesk-*` tag (or a manual nightly) builds both installers. The step "Publish TimeDesk update
    to R2" uploads them to `<release>/` in the bucket with `manifest.json` (each installer's URL, size and SHA-256) and
    `manifest.json.sig` (Ed25519, signed with the TimeDesk release key). `releases.json` lists the published releases.
-   The release label is the tag without `timedesk-` (e.g. `2026.12.01`) or the nightly label, and is built into the app
+   The release label is the tag without `timedesk-` (e.g. `1.0.0`) or the nightly label, and is built into the app
    as `TIMEDESK_RELEASE`.
 2. **Check-in.** Every 5 minutes TimeDesk checks in with timedesk-api (`src/timedesk_checkin.rs`). It sends its release,
    whether it is a Host, whether it can update itself, and the result of its last update.
@@ -46,7 +46,8 @@ of it.
 
 ## Releasing
 
-1. Tag `timedesk-YYYY.MM.DD` on master as before. The build publishes the update.
+1. Tag `timedesk-MAJOR.MINOR.PATCH` (semver, e.g. `timedesk-1.0.1`) on master. The build publishes
+   the update. Never reuse a version: the build would overwrite that release.
 2. In Timelapse Admin > TimeDesk > Updates, set the test release and test PCs first. Watch their version and update
    result on the TimeDesk page.
 3. When they look good, set the release for everyone.
