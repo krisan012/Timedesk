@@ -226,7 +226,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   decoration: InputDecoration(
                     labelText: translate('Server password (for PCs on this LAN)'),
                     helperText: translate(
-                        'Pick something easy to remember. You can change it anytime in the TimeDesk window.'),
+                        'Pick something easy to remember. You can change it anytime in the TimeDesk window. Leave empty to keep "1".'),
                     counterText: '',
                   ),
                 ).marginOnly(top: 7, right: 10),
