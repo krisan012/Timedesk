@@ -82,8 +82,8 @@ A TimeDesk Host (the shop server) takes three passwords:
 | Permanent password | Timelapse HQ / support only | anywhere |
 | **Server password** | the shop's staff | **same LAN only** |
 
-- No rules: any text of one character or more. Until someone sets it, it is
-  **"1"**.
+- No rules: any text of one character or more. The Host installer has a
+  **Server password** field; left empty, it stays **"1"**.
 - Same LAN only: the server checks the address the connection comes from
   (private IPv4, IPv6 unique/link local). A relayed connection comes from the
   relay's public address, so the server password never works through the relay
