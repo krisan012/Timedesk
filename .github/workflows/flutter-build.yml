@@ -439,6 +439,14 @@ jobs:
           pip3 install requests argparse
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./rustdesk/
 
+      - name: Sign TimeDesk files
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        env:
+          TIMEDESK_WINDOWS_PFX: ${{ secrets.TIMEDESK_WINDOWS_PFX }}
+          TIMEDESK_WINDOWS_PFX_PASSWORD: ${{ secrets.TIMEDESK_WINDOWS_PFX_PASSWORD }}
+        run: ./.github/scripts/sign-windows.ps1 -Dir ./rustdesk -Include *.exe,*.dll
+
       - name: Verify Windows Flutter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
@@ -579,6 +587,14 @@ jobs:
         shell: bash
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+
+      - name: Sign TimeDesk installers
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        env:
+          TIMEDESK_WINDOWS_PFX: ${{ secrets.TIMEDESK_WINDOWS_PFX }}
+          TIMEDESK_WINDOWS_PFX_PASSWORD: ${{ secrets.TIMEDESK_WINDOWS_PFX_PASSWORD }}
+        run: ./.github/scripts/sign-windows.ps1 -Dir ./SignOutput -Include *.exe,*.msi
 
       - name: Publish TimeDesk update to R2
         # The installers above go to the timedesk-releases bucket with a signed manifest. PCs only install a release
