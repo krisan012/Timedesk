@@ -508,7 +508,7 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/timedesk.exe
           popd
           rm ./rustdesk/timedesk-host
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-host.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-server.exe
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
@@ -618,7 +618,7 @@ jobs:
           python3 res/timedesk-update/publish_update.py manifest --release "$TIMEDESK_RELEASE" \
             --base-url https://timedesk-updates.timelapsesoftware.com \
             --client ./SignOutput/rustdesk-${{ env.VERSION }}-x86_64.exe \
-            --host ./SignOutput/rustdesk-${{ env.VERSION }}-x86_64-host.exe \
+            --host ./SignOutput/rustdesk-${{ env.VERSION }}-x86_64-server.exe \
             --out ./timedesk-update
           python3 res/timedesk-update/publish_update.py upload --release "$TIMEDESK_RELEASE" --dir ./timedesk-update --channel "$channel"
 
