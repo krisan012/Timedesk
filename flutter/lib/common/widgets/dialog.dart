@@ -1468,6 +1468,69 @@ void shopPairDialog(SessionID sessionId, OverlayDialogManager dialogManager) {
       tag: '$sessionId-shop-pair-ask');
 }
 
+/// Asked on the connecting PC after it opens a TimeDesk Host with the default
+/// server password "1": pick an easy-to-remember one. `error` is the Host's
+/// answer to the last try, if it refused it.
+void serverPasswordDialog(SessionID sessionId, OverlayDialogManager dialogManager,
+    {String error = ''}) {
+  dialogManager.dismissByTag('$sessionId-shop-pair-ask');
+  final controller = TextEditingController();
+  var err = error;
+  dialogManager.show(
+      (setState, close, context) {
+        void submit() {
+          final pass = controller.text.trim();
+          if (pass.isEmpty) {
+            setState(() => err = translate('Type at least one character.'));
+            return;
+          }
+          close();
+          bind.sessionSetServerPassword(sessionId: sessionId, password: pass);
+        }
+
+        return CustomAlertDialog(
+          title: Text(translate('Set a server password')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(translate(
+                  'This PC still uses the default server password "1". Choose one that is easy to remember. PCs on this LAN open this PC with it.')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLength: bind.mainMaxEncryptLen(),
+                onSubmitted: (_) => submit(),
+                onChanged: (_) {
+                  if (err.isNotEmpty) setState(() => err = '');
+                },
+                decoration: InputDecoration(
+                  labelText: translate('Server password'),
+                  errorText: err.isEmpty ? null : translate(err),
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                translate(
+                    'You can change it anytime in the TimeDesk window on this PC.'),
+                style: TextStyle(
+                    fontSize: 12, color: Theme.of(context).hintColor),
+              ),
+            ],
+          ),
+          actions: [
+            dialogButton('Later', onPressed: close, isOutline: true),
+            dialogButton('Save', onPressed: submit),
+          ],
+          onCancel: close,
+          onSubmit: submit,
+        );
+      },
+      tag: '$sessionId-server-password-set');
+}
+
 showSetOSPassword(
   SessionID sessionId,
   bool login,

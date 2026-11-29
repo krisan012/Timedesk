@@ -2362,6 +2362,37 @@ impl<T: InvokeUiSession> Remote<T> {
                             );
                         }
                     }
+                    Some(misc::Union::ServerPasswordDefault(true)) => {
+                        // Opened with the default server password: ask for an
+                        // easy-to-remember one. Adding the PC to LAN access
+                        // waits until it is set.
+                        if self.handler.is_default() {
+                            self.handler.msgbox("server-password-set", "", "", "");
+                        }
+                    }
+                    Some(misc::Union::ServerPasswordResult(err)) => {
+                        if err.is_empty() {
+                            // Next step on a staff PC: open it without a
+                            // password from now on.
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            let ask_pair = !self.handler.lc.read().unwrap().shop_login
+                                && crate::lan::shop_pair_candidate(&self.handler.get_id());
+                            #[cfg(any(target_os = "android", target_os = "ios"))]
+                            let ask_pair = false;
+                            if ask_pair {
+                                self.handler.msgbox("shop-pair-ask", "", "", "");
+                            } else {
+                                self.handler.msgbox(
+                                    "custom-nocancel-info",
+                                    "Saved",
+                                    "Server password saved. You can change it anytime in the TimeDesk window on this PC.",
+                                    "",
+                                );
+                            }
+                        } else {
+                            self.handler.msgbox("server-password-set", "", &err, "");
+                        }
+                    }
                     Some(misc::Union::ShopPairResult(err)) => {
                         if err.is_empty() {
                             #[cfg(not(any(target_os = "android", target_os = "ios")))]

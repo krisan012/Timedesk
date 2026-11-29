@@ -1381,6 +1381,24 @@ class RustdeskImpl {
     return Future.value();
   }
 
+  // The server password is TimeDesk Host (desktop) only.
+  Future<void> sessionSetServerPassword(
+      {required UuidValue sessionId, required String password, dynamic hint}) {
+    return Future.value();
+  }
+
+  bool mainServerPasswordEnabled({dynamic hint}) {
+    return false;
+  }
+
+  bool mainServerPasswordIsDefault({dynamic hint}) {
+    return false;
+  }
+
+  Future<String> mainSetServerPassword({required String password, dynamic hint}) {
+    return Future.value('');
+  }
+
   String mainShopRole({dynamic hint}) {
     return '';
   }

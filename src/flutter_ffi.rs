@@ -1245,6 +1245,30 @@ pub fn main_shop_make_timer() -> String {
     }
 }
 
+/// Whether this PC has a server password (TimeDesk Host only).
+pub fn main_server_password_enabled() -> SyncReturn<bool> {
+    SyncReturn(crate::common::server_password_enabled())
+}
+
+/// True while this TimeDesk Host still has the default server password "1".
+pub fn main_server_password_is_default() -> SyncReturn<bool> {
+    SyncReturn(base::server_password::is_default(&get_option(
+        base::server_password::OPTION_SERVER_PASSWORD.to_owned(),
+    )))
+}
+
+/// Sets this TimeDesk Host's server password. Returns an empty string on
+/// success, else the reason to show.
+pub fn main_set_server_password(password: String) -> String {
+    match base::server_password::to_stored(&password) {
+        Ok(stored) => {
+            shop_apply_options(vec![(base::server_password::OPTION_SERVER_PASSWORD, stored)]);
+            String::new()
+        }
+        Err(err) => err,
+    }
+}
+
 /// Takes this PC out of shop pairing, whichever side it is on.
 pub fn main_shop_leave() {
     shop_apply_options(base::shop::clear_options());
@@ -2142,6 +2166,12 @@ pub fn session_send_mouse(session_id: SessionID, msg: String) {
         if let Some(session) = sessions::get_session_by_session_id(&session_id) {
             session.send_mouse(mask, x, y, alt, ctrl, shift, command);
         }
+    }
+}
+
+pub fn session_set_server_password(session_id: SessionID, password: String) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.set_server_password(password);
     }
 }
 

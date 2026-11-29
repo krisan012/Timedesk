@@ -3985,6 +3985,15 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    /// Sets the remote TimeDesk Host's server password (`base::server_password`).
+    pub fn set_server_password(&self, password: String) -> Message {
+        let mut misc = Misc::new();
+        misc.set_set_server_password(password);
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        msg_out
+    }
+
     /// Asks the remote PC to join this timer PC's shop (`base::shop`).
     pub fn shop_pair(&self, public_key: String) -> Message {
         let mut misc = Misc::new();

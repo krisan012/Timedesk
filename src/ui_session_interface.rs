@@ -571,6 +571,12 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Message(LoginConfigHandler::refresh()));
     }
 
+    /// The new server password typed into the "Set a server password" question.
+    pub fn set_server_password(&self, password: String) {
+        let msg = self.lc.read().unwrap().set_server_password(password);
+        self.send(Data::Message(msg));
+    }
+
     /// Answer to the "Add this PC to your shop?" question.
     pub fn shop_pair(&self, accept: bool) {
         let id = self.get_id();
