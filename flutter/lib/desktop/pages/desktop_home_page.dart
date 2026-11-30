@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -1182,7 +1183,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildNavRail(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     Widget item(IconData icon, String label, VoidCallback onTap,
-        {int? index}) {
+        {int? index, String? svg}) {
       return Obx(() {
         final selected = _navIndex.value == index;
         return InkWell(
@@ -1207,11 +1208,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ),
             child: Column(
               children: [
-                Icon(icon,
-                    size: 18,
-                    color: selected
-                        ? Theme.of(context).colorScheme.primary
-                        : _macCaption(context).color),
+                svg == null
+                    ? Icon(icon,
+                        size: 18,
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary
+                            : _macCaption(context).color)
+                    : SvgPicture.asset(svg,
+                        width: 18,
+                        height: 18,
+                        colorFilter: selected
+                            ? null
+                            : ColorFilter.mode(
+                                _macCaption(context).color ?? Colors.grey,
+                                BlendMode.srcIn)),
                 const SizedBox(height: 3),
                 Text(translate(label),
                     style: _macCaption(context).copyWith(
@@ -1237,7 +1247,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Column(
         children: [
           item(Icons.link_rounded, 'Connect', () => _navIndex.value = 0,
-              index: 0),
+              index: 0, svg: 'assets/icon.svg'),
           item(Icons.desktop_windows_outlined, 'Devices',
               () => _navIndex.value = 1,
               index: 1),
@@ -1366,7 +1376,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           model.verificationMethod != kUsePermanentPassword;
       return Container(
         margin: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
         decoration: BoxDecoration(
           color: dark ? MyTheme.macGroupDark : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -1389,7 +1399,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(translate("This device's address").toUpperCase(),
                         style: label),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(children: [
                       Flexible(
                         child: ValueListenableBuilder<TextEditingValue>(
@@ -1420,7 +1430,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             onTap: DesktopTabPage.onAddSetting),
                       ],
                     ]),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Text(
                         translate(
                             'Share the address and the code to let someone in.'),
@@ -1437,7 +1447,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(translate('One-time code').toUpperCase(),
                         style: label),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(children: [
                       Flexible(
                         child: ValueListenableBuilder<TextEditingValue>(

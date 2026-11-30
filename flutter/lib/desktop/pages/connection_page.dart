@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -379,7 +380,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     final dark = Theme.of(context).brightness == Brightness.dark;
     var w = Container(
       margin: const EdgeInsets.fromLTRB(12, 12, 24, 12),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 22),
       decoration: BoxDecoration(
         color: dark ? MyTheme.macGroupDark : Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -401,7 +402,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.9,
                         color: Theme.of(context).hintColor))
-                .marginOnly(bottom: 10),
+                .marginOnly(bottom: 14),
             Row(
               children: [
                 Expanded(
@@ -506,7 +507,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                                     width: 2.5),
                               ),
                               contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 11)),
+                                  horizontal: 12, vertical: 18)),
                           controller: fieldTextEditingController,
                           inputFormatters: [IDTextInputFormatter()],
                           onChanged: (v) {
@@ -587,7 +588,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 )),
                 const SizedBox(width: 10),
                 SizedBox(
-                  height: 38.0,
+                  height: 48.0,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -600,7 +601,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                       onConnect();
                     },
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.north_east_rounded, size: 15),
+                      SvgPicture.asset('assets/icon.svg',
+                          width: 15,
+                          height: 15,
+                          colorFilter: const ColorFilter.mode(
+                              Colors.white, BlendMode.srcIn)),
                       const SizedBox(width: 6),
                       Text(translate("Connect")),
                     ]),
@@ -608,7 +613,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 ),
                 const SizedBox(width: 6),
                 SizedBox(
-                  height: 38.0,
+                  height: 48.0,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -622,7 +627,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  height: 38.0,
+                  height: 48.0,
                   width: 30.0,
                   decoration: BoxDecoration(
                     color: Theme.of(context).inputDecorationTheme.fillColor,
