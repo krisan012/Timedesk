@@ -174,7 +174,9 @@ class _PeerCardState extends State<_PeerCard>
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.background,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Theme.of(context).colorScheme.background
+                  : Colors.white,
               borderRadius: BorderRadius.only(
                 topRight: Radius.circular(_tileRadius),
                 bottomRight: Radius.circular(_tileRadius),
@@ -305,10 +307,18 @@ class _PeerCardState extends State<_PeerCard>
               BoxShadow(
                 color: Colors.black.withOpacity(
                     Theme.of(context).brightness == Brightness.dark
-                        ? 0.45
-                        : 0.08),
-                blurRadius: 18,
-                offset: const Offset(0, 4),
+                        ? 0.6
+                        : 0.18),
+                blurRadius: 22,
+                offset: const Offset(0, 6),
+              ),
+              BoxShadow(
+                color: Colors.black.withOpacity(
+                    Theme.of(context).brightness == Brightness.dark
+                        ? 0.4
+                        : 0.10),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
               ),
             ],
           ),
@@ -376,7 +386,9 @@ class _PeerCardState extends State<_PeerCard>
                   ),
                 ),
                 Container(
-                  color: Theme.of(context).colorScheme.background,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Theme.of(context).colorScheme.background
+                      : Colors.white,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
