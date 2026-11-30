@@ -60,9 +60,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   final GlobalKey _childKey = GlobalKey();
   final _permanentPasswordSet = false.obs;
   final _showPermanentPassword = false.obs;
-  // TimeDesk Host: the permanent password card turns into the Set password
-  // form in place; a separate window took seconds to start.
-  final _editingPassword = false.obs;
   // TimeDesk Host: the server password (LAN only) and whether it is still
   // the default "1".
   final _serverPasswordDefault = bind.mainServerPasswordIsDefault().obs;
@@ -208,23 +205,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       Obx(() {
         _fitHostWindowAfterFrame();
         if (!_showPermanentPassword.value) return const SizedBox.shrink();
-        return _hostCard(
-            context,
-            _editingPassword.value
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(translate('Set permanent password').toUpperCase(),
-                          style: _macCaption(context).copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.9)),
-                      const SizedBox(height: 10),
-                      HostPasswordForm(
-                          onDone: () => _editingPassword.value = false),
-                    ],
-                  ).paddingOnly(left: 12, top: 10, right: 12, bottom: 10)
-                : _buildPermanentPasswordRow(context));
+        return _hostCard(context, _buildPermanentPasswordRow(context));
       }),
       _buildPermanentPasswordToggle(context),
       helpCards.paddingSymmetric(horizontal: 10),
@@ -522,7 +503,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   // TimeDesk Host: the permanent password is never shown, only whether one
-  // is set, so it is not mistaken for the one-time password above.
+  // is set, so it is not mistaken for the one-time password above. Only
+  // Timelapse Admin sets it (src/timedesk_checkin.rs), so there is no edit button.
   Widget _buildPermanentPasswordRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
@@ -541,11 +523,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   maxLines: 1,
                 ),
               ),
-              if (!bind.isDisableSettings())
-                _boxIconButton(context,
-                    icon: Icons.edit_outlined,
-                    tooltip: 'Set permanent password',
-                    onTap: () => _editingPassword.value = true),
             ],
           ),
           Obx(() => Text(
@@ -1334,10 +1311,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           : status == SvcStatus.connecting
               ? 'connecting_status'
               : ready
-                  ? 'Ready for connections'
+                  ? 'Ready'
                   : 'not_ready_status';
       final color = ready
-          ? Theme.of(context).colorScheme.primary
+          ? const Color.fromARGB(255, 50, 190, 166)
           : status == SvcStatus.connecting
               ? kColorWarn
               : _macCaption(context).color!;
