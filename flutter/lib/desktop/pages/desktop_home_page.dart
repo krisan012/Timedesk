@@ -65,6 +65,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // the default "1".
   final _serverPasswordDefault = bind.mainServerPasswordIsDefault().obs;
   final _editingServerPassword = false.obs;
+  final _showServerPassword = false.obs;
 
   @override
   Widget build(BuildContext context) {
@@ -539,9 +540,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  // Server password: what PCs on this LAN type to open this PC. Shown, not
-  // hidden behind a toggle like the permanent password, because the shop sets
-  // and uses it.
+  // Server password: what PCs on this LAN type to open this PC. Masked, but a
+  // click reveals it because the shop sets and uses it.
   Widget _buildServerPasswordRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
@@ -566,14 +566,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   onTap: () => _editingServerPassword.value = true),
             ],
           ),
-          Text(
-            _serverPasswordDefault.value
-                ? translate('"1" (default). Choose your own.')
-                : '●●●●●●  ${translate("Set")}',
-            style: _serverPasswordDefault.value
-                ? _macCaption(context).copyWith(fontSize: 13)
-                : const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ).marginOnly(top: 4),
+          _serverPasswordDefault.value
+              ? Text(
+                  translate('"1" (default). Choose your own.'),
+                  style: _macCaption(context).copyWith(fontSize: 13),
+                ).marginOnly(top: 4)
+              : InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: _showServerPassword.toggle,
+                  child: Text(
+                    _showServerPassword.value
+                        ? bind.mainGetServerPassword()
+                        : '●●●●●●  ${translate("Set")}',
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                ).marginOnly(top: 4),
           Text(
             translate('PCs on this LAN open this PC with it.'),
             style: _macCaption(context).copyWith(fontSize: 11),
