@@ -1395,6 +1395,10 @@ class RustdeskImpl {
     return false;
   }
 
+  String mainGetServerPassword({dynamic hint}) {
+    return '';
+  }
+
   Future<String> mainSetServerPassword({required String password, dynamic hint}) {
     return Future.value('');
   }

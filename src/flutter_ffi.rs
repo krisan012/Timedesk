@@ -1257,6 +1257,13 @@ pub fn main_server_password_is_default() -> SyncReturn<bool> {
     )))
 }
 
+/// This TimeDesk Host's server password, shown on request on its Host screen.
+pub fn main_get_server_password() -> SyncReturn<String> {
+    SyncReturn(base::server_password::from_stored(&get_option(
+        base::server_password::OPTION_SERVER_PASSWORD.to_owned(),
+    )))
+}
+
 /// Sets this TimeDesk Host's server password. Returns an empty string on
 /// success, else the reason to show.
 pub fn main_set_server_password(password: String) -> String {
