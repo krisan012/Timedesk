@@ -455,6 +455,10 @@ pub struct Connection {
     // eg. post_conn_audit
     tx_post_seq: mpsc::UnboundedSender<(String, Value)>,
     conn_audit_primary_auth: ConnAuditPrimaryAuth,
+    /// Logged in with a shop timer PC's signed login (see `base::shop`).
+    shop_login: bool,
+    // Logged in with this TimeDesk Host's server password, from the LAN.
+    server_password_login: bool,
     conn_audit_two_factor: ConnAuditTwoFactor,
     // Tracks read job IDs delegated to CM process.
     // When a read job is delegated to CM (via FS::ReadFile), the job id is added here.
@@ -669,6 +673,8 @@ impl Connection {
             terminal_user_token: None,
             terminal_generic_service: None,
             conn_audit_primary_auth: ConnAuditPrimaryAuth::None,
+            shop_login: false,
+            server_password_login: false,
             conn_audit_two_factor: ConnAuditTwoFactor::None,
         };
         let addr = hbb_common::try_into_v4(addr);
@@ -2252,6 +2258,7 @@ impl Connection {
         let mut msg_out = Message::new();
         msg_out.set_login_response(res);
         self.send(msg_out).await;
+        self.notify_default_server_password().await;
         self.update_scoped_login_options().await;
         if let Some((dir, show_hidden)) = self.file_transfer.clone() {
             self.keyboard = false;
@@ -2677,7 +2684,156 @@ impl Connection {
         state.failures = 0;
     }
 
+    /// True when this login is a shop server's signed login that this machine
+    /// may check: it is set up as a shop station and the connection is
+    /// end-to-end encrypted. The controller encrypts only after verifying this
+    /// station's identity key, so nobody in between (a customer on the LAN, a
+    /// load balancer, a relay) can read or take over the session. Plain
+    /// unencrypted connections, such as direct IP access, never get here.
+    fn is_shop_login_allowed(&self) -> bool {
+        base::shop::is_shop_login(&self.lr.password)
+            && !Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY).is_empty()
+            && self.stream.is_secured()
+    }
+
+    /// The server password (`base::server_password`): TimeDesk Host only, and
+    /// only from a LAN address. A relayed connection comes from the relay's
+    /// public address, so it never qualifies. Wrong guesses count toward the
+    /// usual per-address login limits in `check_failure`.
+    fn validate_server_password(&mut self) -> bool {
+        if !crate::common::server_password_enabled() || !base::shop::is_lan_ip_str(&self.ip) {
+            return false;
+        }
+        if !self.validate_password_plain(&crate::common::server_password()) {
+            return false;
+        }
+        // Reported as a permanent password so audit consumers that only know
+        // the existing values keep working.
+        self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+        self.server_password_login = true;
+        log::info!("Server password login from {}", self.ip);
+        true
+    }
+
+    /// Tells a peer that opened this PC with the default server password to
+    /// ask its user for a new one.
+    async fn notify_default_server_password(&mut self) {
+        if !self.server_password_login
+            || self.file_transfer.is_some()
+            || self.is_port_forward()
+            || self.view_camera
+            || self.terminal
+            || !crate::common::server_password_is_default()
+        {
+            return;
+        }
+        let mut misc = Misc::new();
+        misc.set_server_password_default(true);
+        let mut msg = Message::new();
+        msg.set_misc(misc);
+        self.send(msg).await;
+    }
+
+    /// A peer sets this PC's server password. Allowed to a session that came
+    /// in with the server password or the permanent password, so a one-time
+    /// code can't be turned into lasting access. Returns an empty string on
+    /// success, else the reason, for the peer to show.
+    fn handle_set_server_password(&mut self, password: &str) -> String {
+        let result = if !crate::common::server_password_enabled() {
+            "This PC doesn't use a server password.".to_owned()
+        } else if !self.server_password_login
+            && (self.shop_login
+                || self.conn_audit_primary_auth != ConnAuditPrimaryAuth::PermanentPassword)
+        {
+            "Connect with this PC's server password first, not a one-time code.".to_owned()
+        } else {
+            match base::server_password::to_stored(password) {
+                Ok(stored) => {
+                    Config::set_option(
+                        base::server_password::OPTION_SERVER_PASSWORD.to_owned(),
+                        stored,
+                    );
+                    String::new()
+                }
+                Err(err) => err,
+            }
+        };
+        if result.is_empty() {
+            log::info!("Server password changed from {}", self.ip);
+        } else {
+            log::warn!("Server password change from {} refused: {}", self.ip, result);
+        }
+        result
+    }
+
+    /// A shop timer PC asks to add this PC to its shop. Allowed only to a
+    /// session that logged in with this PC's permanent password, or with its
+    /// server password once that is no longer the default, over an
+    /// encrypted connection, so being accepted by a click or a one-time
+    /// password can't be turned into lasting passwordless access. Returns an
+    /// empty string on success, else the reason, for the timer PC to show.
+    fn handle_shop_pair(&mut self, public_key: &str) -> String {
+        let result = if self.shop_login {
+            "This PC already opens without a password.".to_owned()
+        } else if self.conn_audit_primary_auth != ConnAuditPrimaryAuth::PermanentPassword {
+            "Connect with this PC's password first, not a one-time code.".to_owned()
+        } else if self.server_password_login && crate::common::server_password_is_default() {
+            // Anyone on the LAN knows the default, so it can't be the key to
+            // lasting passwordless access.
+            "Set a server password for this PC first.".to_owned()
+        } else if !self.stream.is_secured() {
+            "This needs a secure connection. Try again.".to_owned()
+        } else if !Config::get_option(base::shop::OPTION_SHOP_SECRET_KEY).is_empty() {
+            "This PC opens other PCs itself. On this PC, go to Settings > Security > LAN access and choose Turn off, then try again.".to_owned()
+        } else {
+            // Adds to the PCs allowed in, so a second staff PC can join too.
+            match base::shop::add_station_key(
+                &Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY),
+                public_key,
+            ) {
+                Ok(keys) => {
+                    Config::set_option(
+                        base::shop::OPTION_SHOP_PUBLIC_KEY.to_owned(),
+                        keys,
+                    );
+                    String::new()
+                }
+                Err(err) => err,
+            }
+        };
+        if result.is_empty() {
+            log::info!("Added to the shop of the timer PC at {}", self.ip);
+        } else {
+            log::warn!("Shop pairing from {} refused: {}", self.ip, result);
+        }
+        result
+    }
+
     fn validate_password(&mut self, allow_permanent_password: bool) -> bool {
+        if base::shop::is_shop_login(&self.lr.password) {
+            // Never fall through: a shop login is not a password hash.
+            if !self.is_shop_login_allowed() {
+                log::warn!("Refused shop login on an unencrypted connection from {}", self.ip);
+                return false;
+            }
+            let ok = base::shop::verify_login(
+                &Config::get_option(base::shop::OPTION_SHOP_PUBLIC_KEY),
+                &Config::get_id(),
+                &self.hash.salt,
+                &self.hash.challenge,
+                &self.lr.password,
+            );
+            if ok {
+                // Reported as a permanent password so audit consumers that only
+                // know the existing values keep working.
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+                self.shop_login = true;
+                log::info!("Shop server logged in from {}", self.ip);
+            } else {
+                log::warn!("Shop login from {} failed signature check", self.ip);
+            }
+            return ok;
+        }
         if password::temporary_enabled() {
             let password = password::temporary_password();
             if self.validate_password_plain(&password) {
@@ -2719,6 +2875,9 @@ impl Connection {
                     return true;
                 }
             }
+        }
+        if self.validate_server_password() {
+            return true;
         }
         false
     }
@@ -3099,8 +3258,15 @@ impl Connection {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
-                || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
+            // A shop server sends a signed login; let it reach the check even
+            // where the station only takes clicks, so the shop never waits for
+            // someone at the station to accept.
+            let shop_login_attempt = self.is_shop_login_allowed();
+            if !shop_login_attempt
+                && ((password::approve_mode() == ApproveMode::Click
+                    && !allow_logon_screen_password)
+                    || password::approve_mode() == ApproveMode::Both
+                        && !password::has_valid_password())
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
@@ -4020,6 +4186,22 @@ impl Connection {
                             self.inner.id,
                             Some(Instant::now().into()),
                         );
+                    }
+                    Some(misc::Union::SetServerPassword(p)) => {
+                        let result = self.handle_set_server_password(&p);
+                        let mut misc = Misc::new();
+                        misc.set_server_password_result(result);
+                        let mut msg = Message::new();
+                        msg.set_misc(misc);
+                        self.send(msg).await;
+                    }
+                    Some(misc::Union::ShopPair(p)) => {
+                        let result = self.handle_shop_pair(&p.public_key);
+                        let mut misc = Misc::new();
+                        misc.set_shop_pair_result(result);
+                        let mut msg = Message::new();
+                        msg.set_misc(misc);
+                        self.send(msg).await;
                     }
                     Some(misc::Union::RestartRemoteDevice(_)) => {
                         #[cfg(not(any(target_os = "android", target_os = "ios")))]

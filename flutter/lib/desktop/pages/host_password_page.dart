@@ -152,3 +152,76 @@ class _HostPasswordFormState extends State<HostPasswordForm> {
     ]);
   }
 }
+
+/// TimeDesk Host: change the server password, the one PCs on this LAN use
+/// (`base::server_password`). No rules: any text of one character or more.
+class ServerPasswordForm extends StatefulWidget {
+  final VoidCallback onDone;
+  const ServerPasswordForm({Key? key, required this.onDone}) : super(key: key);
+
+  @override
+  State<ServerPasswordForm> createState() => _ServerPasswordFormState();
+}
+
+class _ServerPasswordFormState extends State<ServerPasswordForm> {
+  final _c = TextEditingController();
+  String _err = '';
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pass = _c.text.trim();
+    if (pass.isEmpty) {
+      setState(() => _err = translate('Type at least one character.'));
+      return;
+    }
+    final err = await bind.mainSetServerPassword(password: pass);
+    if (err.isNotEmpty) {
+      setState(() => _err = translate(err));
+      return;
+    }
+    showToast(translate('Saved'));
+    widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(translate('Server password').toUpperCase(),
+              style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.9,
+                  color: Theme.of(context).hintColor)),
+          TextField(
+            controller: _c,
+            autofocus: true,
+            maxLength: bind.mainMaxEncryptLen(),
+            onChanged: (_) {
+              if (_err.isNotEmpty) setState(() => _err = '');
+            },
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: translate('New server password'),
+              helperText: translate('Pick something easy to remember.'),
+              errorText: _err.isEmpty ? null : _err,
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            OutlinedButton(
+                onPressed: widget.onDone, child: Text(translate('Cancel'))),
+            const SizedBox(width: 10),
+            ElevatedButton(onPressed: _submit, child: Text(translate('Save'))),
+          ]),
+        ]);
+  }
+}

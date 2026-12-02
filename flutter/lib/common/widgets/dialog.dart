@@ -1443,6 +1443,94 @@ void showRestartRemoteDevice(PeerInfo pi, String id, SessionID sessionId,
   if (res == true) bind.sessionRestartRemoteDevice(sessionId: sessionId);
 }
 
+/// Asked on a shop timer PC after it opens a Timedesk PC on the LAN with that
+/// PC's password: add it to the shop so it opens without one from now on.
+void shopPairDialog(SessionID sessionId, OverlayDialogManager dialogManager) {
+  dialogManager.show(
+      (setState, close, context) {
+        void answer(bool accept) {
+          close();
+          bind.sessionShopPair(sessionId: sessionId, accept: accept);
+        }
+
+        return CustomAlertDialog(
+          title: Text(translate('Open this PC without a password?')),
+          content: Text(translate(
+              'Next time, this PC opens without asking for its password.')),
+          actions: [
+            dialogButton('No', onPressed: () => answer(false), isOutline: true),
+            dialogButton('Yes', onPressed: () => answer(true)),
+          ],
+          onCancel: close,
+          onSubmit: () => answer(true),
+        );
+      },
+      tag: '$sessionId-shop-pair-ask');
+}
+
+/// Asked on the connecting PC after it opens a TimeDesk Host with the default
+/// server password "1": pick an easy-to-remember one. `error` is the Host's
+/// answer to the last try, if it refused it.
+void serverPasswordDialog(SessionID sessionId, OverlayDialogManager dialogManager,
+    {String error = ''}) {
+  dialogManager.dismissByTag('$sessionId-shop-pair-ask');
+  final controller = TextEditingController();
+  var err = error;
+  dialogManager.show(
+      (setState, close, context) {
+        void submit() {
+          final pass = controller.text.trim();
+          if (pass.isEmpty) {
+            setState(() => err = translate('Type at least one character.'));
+            return;
+          }
+          close();
+          bind.sessionSetServerPassword(sessionId: sessionId, password: pass);
+        }
+
+        return CustomAlertDialog(
+          title: Text(translate('Set a server password')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(translate(
+                  'This PC still uses the default server password "1". Choose one that is easy to remember. PCs on this LAN open this PC with it.')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLength: bind.mainMaxEncryptLen(),
+                onSubmitted: (_) => submit(),
+                onChanged: (_) {
+                  if (err.isNotEmpty) setState(() => err = '');
+                },
+                decoration: InputDecoration(
+                  labelText: translate('Server password'),
+                  errorText: err.isEmpty ? null : translate(err),
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                translate(
+                    'You can change it anytime in the TimeDesk window on this PC.'),
+                style: TextStyle(
+                    fontSize: 12, color: Theme.of(context).hintColor),
+              ),
+            ],
+          ),
+          actions: [
+            dialogButton('Later', onPressed: close, isOutline: true),
+            dialogButton('Save', onPressed: submit),
+          ],
+          onCancel: close,
+          onSubmit: submit,
+        );
+      },
+      tag: '$sessionId-server-password-set');
+}
+
 showSetOSPassword(
   SessionID sessionId,
   bool login,

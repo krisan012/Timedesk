@@ -1,5 +1,6 @@
 // TimeDesk Host check-in: every 5 minutes, collect a new ID or permanent password that Timelapse staff queued for this
-// PC in Timelapse Admin, apply it and report back. The request is signed with this PC's device key; the TimeDesk server
+// PC in Timelapse Admin, apply it and report back. The check-in also reports this PC's release and last update, and
+// may be told to update (src/updater/timedesk.rs). The request is signed with this PC's device key; the TimeDesk server
 // checks it against the key it already holds for this ID, so only this PC can collect its change.
 
 use hbb_common::{
@@ -29,6 +30,7 @@ struct Change {
 pub fn start() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
+        crate::updater::timedesk::on_start();
         tokio::spawn(async {
             loop {
                 if let Err(err) = check_in().await {
@@ -71,14 +73,20 @@ async fn post(result_cmd: &str, result_error: &str) -> ResultType<Option<Change>
             signed_message(&id, &timestamp, result_cmd, result_error).as_bytes(),
             &sk,
         );
-        let body = json!({
+        let mut body = json!({
             "id": &id,
             "timestamp": &timestamp,
             "signature": crate::encode64(signature.to_bytes()),
             "result_cmd": result_cmd,
             "result_error": result_error,
-        })
-        .to_string();
+        });
+        // Not signed, so servers that only know the fields above still accept the check-in. TLS protects them.
+        if let (Some(body), Value::Object(fields)) =
+            (body.as_object_mut(), crate::updater::timedesk::checkin_fields())
+        {
+            body.extend(fields);
+        }
+        let body = body.to_string();
         let response: Value =
             serde_json::from_str(&crate::post_request(CHECKIN_URL.to_owned(), body, "").await?)?;
         if let Some(server_time) = response["server_time"].as_i64() {
@@ -88,6 +96,7 @@ async fn post(result_cmd: &str, result_error: &str) -> ResultType<Option<Change>
         if response.get("error").is_some() {
             bail!("refused: {}", response["error"]);
         }
+        crate::updater::timedesk::on_checkin(&response);
         return Ok(parse_change(&response));
     }
     bail!("refused: clock")

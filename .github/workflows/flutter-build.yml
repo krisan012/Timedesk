@@ -340,6 +340,19 @@ jobs:
       - name: Build rustdesk
         run: |
           # Windows: build RustDesk
+          # TimeDesk: label nightly builds for the About page, e.g. 1.5.3-nightly.20261127.2d0441c.
+          if ("${{ inputs.upload-tag }}" -eq "nightly") {
+            $env:TIMEDESK_DISPLAY_VERSION = "$env:VERSION-nightly.$((Get-Date).ToUniversalTime().ToString('yyyyMMdd')).$('${{ github.sha }}'.Substring(0, 7))"
+            Write-Host "Display version: $env:TIMEDESK_DISPLAY_VERSION"
+          }
+          # TimeDesk auto update (src/updater/timedesk.rs): the release this build reports in its check-in, and the
+          # release key it trusts. Without the key the build never updates itself.
+          $tag = "${{ inputs.upload-tag }}"
+          if ($tag -like "timedesk-*") { $env:TIMEDESK_RELEASE = $tag.Substring(9) }
+          elseif ($tag -eq "nightly") { $env:TIMEDESK_RELEASE = $env:TIMEDESK_DISPLAY_VERSION }
+          $env:TIMEDESK_UPDATE_PUBLIC_KEY = "${{ vars.TIMEDESK_UPDATE_PUBLIC_KEY }}"
+          "TIMEDESK_RELEASE=$env:TIMEDESK_RELEASE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "TimeDesk release: $env:TIMEDESK_RELEASE"
           # --hwcodec is shared by all Windows targets; per-target extras (e.g. --vram) come from the matrix
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
@@ -426,6 +439,14 @@ jobs:
           pip3 install requests argparse
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./rustdesk/
 
+      - name: Sign TimeDesk files
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        env:
+          TIMEDESK_WINDOWS_PFX: ${{ secrets.TIMEDESK_WINDOWS_PFX }}
+          TIMEDESK_WINDOWS_PFX_PASSWORD: ${{ secrets.TIMEDESK_WINDOWS_PFX_PASSWORD }}
+        run: ./.github/scripts/sign-windows.ps1 -Dir ./rustdesk -Include *.exe,*.dll
+
       - name: Verify Windows Flutter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
@@ -487,7 +508,7 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/timedesk.exe
           popd
           rm ./rustdesk/timedesk-host
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-host.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-server.exe
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
@@ -566,6 +587,40 @@ jobs:
         shell: bash
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+
+      - name: Sign TimeDesk installers
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: powershell
+        env:
+          TIMEDESK_WINDOWS_PFX: ${{ secrets.TIMEDESK_WINDOWS_PFX }}
+          TIMEDESK_WINDOWS_PFX_PASSWORD: ${{ secrets.TIMEDESK_WINDOWS_PFX_PASSWORD }}
+        run: ./.github/scripts/sign-windows.ps1 -Dir ./SignOutput -Include *.exe,*.msi
+
+      - name: Publish TimeDesk update to R2
+        # The installers above go to the timedesk-releases bucket with a signed manifest. PCs only install a release
+        # once it is rolled out in Timelapse Admin. Skipped until the release key and R2 key are in the repo settings.
+        if: env.UPLOAD_ARTIFACT == 'true' && matrix.job.arch == 'x86_64' && env.TIMEDESK_RELEASE != ''
+        shell: bash
+        env:
+          TIMEDESK_UPDATE_SIGNING_KEY: ${{ secrets.TIMEDESK_UPDATE_SIGNING_KEY }}
+          TIMEDESK_UPDATE_PUBLIC_KEY: ${{ vars.TIMEDESK_UPDATE_PUBLIC_KEY }}
+          TIMEDESK_R2_ACCOUNT_ID: ${{ secrets.TIMEDESK_R2_ACCOUNT_ID }}
+          TIMEDESK_R2_ACCESS_KEY_ID: ${{ secrets.TIMEDESK_R2_ACCESS_KEY_ID }}
+          TIMEDESK_R2_SECRET_ACCESS_KEY: ${{ secrets.TIMEDESK_R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$TIMEDESK_UPDATE_SIGNING_KEY" ] || [ -z "$TIMEDESK_R2_ACCESS_KEY_ID" ]; then
+            echo "::notice::TimeDesk update not published: add the release key and R2 key to the repo settings (docs/AUTO-UPDATE.md)"
+            exit 0
+          fi
+          pip3 install pynacl boto3
+          channel=release
+          if [ "${{ inputs.upload-tag }}" = "nightly" ]; then channel=nightly; fi
+          python3 res/timedesk-update/publish_update.py manifest --release "$TIMEDESK_RELEASE" \
+            --base-url https://timedesk-updates.timelapsesoftware.com \
+            --client ./SignOutput/rustdesk-${{ env.VERSION }}-x86_64.exe \
+            --host ./SignOutput/rustdesk-${{ env.VERSION }}-x86_64-server.exe \
+            --out ./timedesk-update
+          python3 res/timedesk-update/publish_update.py upload --release "$TIMEDESK_RELEASE" --dir ./timedesk-update --channel "$channel"
 
       - name: Upload signed Windows Flutter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'

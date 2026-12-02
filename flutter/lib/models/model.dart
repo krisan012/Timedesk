@@ -916,6 +916,10 @@ class FfiModel with ChangeNotifier {
 
     if (type == 're-input-password') {
       wrongPasswordDialog(sessionId, dialogManager, type, title, text);
+    } else if (type == 'server-password-set') {
+      serverPasswordDialog(sessionId, dialogManager, error: text);
+    } else if (type == 'shop-pair-ask') {
+      shopPairDialog(sessionId, dialogManager);
     } else if (type == 'input-2fa') {
       enter2FaDialog(sessionId, dialogManager);
     } else if (type == 'input-password') {

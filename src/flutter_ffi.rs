@@ -1199,11 +1199,86 @@ pub fn main_get_connect_status() -> String {
 
 pub fn main_check_connect_status() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    start_option_status_sync(); // avoid multi calls
+    {
+        start_option_status_sync(); // avoid multi calls
+        // Shop servers keep scanning the LAN so new stations get pinned.
+        crate::lan::start_shop_discovery();
+    }
 }
 
 pub fn main_is_using_public_server() -> bool {
     crate::using_public_server()
+}
+
+/// This PC's place in shop pairing (`base::shop`): "timer", "managed" or "".
+pub fn main_shop_role() -> SyncReturn<String> {
+    let role = if !get_option(base::shop::OPTION_SHOP_SECRET_KEY.to_owned()).is_empty() {
+        "timer"
+    } else if !get_option(base::shop::OPTION_SHOP_PUBLIC_KEY.to_owned()).is_empty() {
+        "managed"
+    } else {
+        ""
+    };
+    SyncReturn(role.to_owned())
+}
+
+fn shop_apply_options(options: Vec<(&'static str, String)>) {
+    for (k, v) in options {
+        // Through the service, and into this process at once so the LAN scan
+        // and the login code see it without waiting for the next sync.
+        set_option(k.to_owned(), v.clone());
+        config::Config::set_option(k.to_owned(), v);
+    }
+}
+
+/// Makes this PC the shop's timer PC with a new shop key.
+pub fn main_shop_make_timer() -> String {
+    let (_, sk) = base::shop::generate_keypair();
+    match base::shop::server_options(&sk) {
+        Ok(options) => {
+            shop_apply_options(options);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            crate::lan::start_shop_discovery();
+            String::new()
+        }
+        Err(err) => err,
+    }
+}
+
+/// Whether this PC has a server password (TimeDesk Host only).
+pub fn main_server_password_enabled() -> SyncReturn<bool> {
+    SyncReturn(crate::common::server_password_enabled())
+}
+
+/// True while this TimeDesk Host still has the default server password "1".
+pub fn main_server_password_is_default() -> SyncReturn<bool> {
+    SyncReturn(base::server_password::is_default(&get_option(
+        base::server_password::OPTION_SERVER_PASSWORD.to_owned(),
+    )))
+}
+
+/// This TimeDesk Host's server password, shown on request on its Host screen.
+pub fn main_get_server_password() -> SyncReturn<String> {
+    SyncReturn(base::server_password::from_stored(&get_option(
+        base::server_password::OPTION_SERVER_PASSWORD.to_owned(),
+    )))
+}
+
+/// Sets this TimeDesk Host's server password. Returns an empty string on
+/// success, else the reason to show.
+pub fn main_set_server_password(password: String) -> String {
+    match base::server_password::to_stored(&password) {
+        Ok(stored) => {
+            shop_apply_options(vec![(base::server_password::OPTION_SERVER_PASSWORD, stored)]);
+            String::new()
+        }
+        Err(err) => err,
+    }
+}
+
+/// Takes this PC out of shop pairing, whichever side it is on.
+pub fn main_shop_leave() {
+    shop_apply_options(base::shop::clear_options());
 }
 
 pub fn main_discover() {
@@ -1520,7 +1595,15 @@ pub fn main_load_recent_peers() {
     };
 
     if peer_config_path_ready() {
-        let vec_id_modified_time_path = PeerConfig::get_vec_id_modified_time_path(&None);
+        let mut vec_id_modified_time_path = PeerConfig::get_vec_id_modified_time_path(&None);
+        // Shop PCs have their own section on the home page, not the history.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let shop_peers = crate::lan::shop_peer_ids();
+            if !shop_peers.is_empty() {
+                vec_id_modified_time_path.retain(|(id, _, _)| !shop_peers.contains(id));
+            }
+        }
         if vec_id_modified_time_path.is_empty() {
             push_to_flutter("".to_owned(), None);
             return;
@@ -2090,6 +2173,18 @@ pub fn session_send_mouse(session_id: SessionID, msg: String) {
         if let Some(session) = sessions::get_session_by_session_id(&session_id) {
             session.send_mouse(mask, x, y, alt, ctrl, shift, command);
         }
+    }
+}
+
+pub fn session_set_server_password(session_id: SessionID, password: String) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.set_server_password(password);
+    }
+}
+
+pub fn session_shop_pair(session_id: SessionID, accept: bool) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.shop_pair(accept);
     }
 }
 

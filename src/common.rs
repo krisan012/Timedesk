@@ -2588,6 +2588,34 @@ pub fn load_custom_client() {
 /// folder, so the installed app keeps it, and with it incoming-only mode.
 pub const TIMEDESK_HOST_MARKER: &str = "timedesk-host";
 
+/// Whether this program is TimeDesk Host, i.e. its folder holds the Host marker.
+pub fn is_timedesk_host() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(TIMEDESK_HOST_MARKER).is_file()))
+        .unwrap_or(false)
+}
+
+/// Whether this PC takes the server password (`base::server_password`): only
+/// TimeDesk Host, the shop server.
+pub fn server_password_enabled() -> bool {
+    is_timedesk_host()
+}
+
+/// This PC's server password, or the default "1" while nobody has set one.
+pub fn server_password() -> String {
+    base::server_password::from_stored(&config::Config::get_option(
+        base::server_password::OPTION_SERVER_PASSWORD,
+    ))
+}
+
+/// True while this PC still has the default server password.
+pub fn server_password_is_default() -> bool {
+    base::server_password::is_default(&config::Config::get_option(
+        base::server_password::OPTION_SERVER_PASSWORD,
+    ))
+}
+
 fn init_timedesk_host_mode(dir: &std::path::Path) {
     if dir.join(TIMEDESK_HOST_MARKER).is_file() {
         config::HARD_SETTINGS

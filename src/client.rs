@@ -436,6 +436,28 @@ impl Client {
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
         }
+        // A pinned shop station: go straight over the LAN, encrypted to the
+        // identity key remembered from an earlier connection. Needs neither the
+        // Timedesk server nor the internet; on any failure take the normal route.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some((ip, pk)) = crate::lan::shop_direct_target(peer) {
+            match Self::connect_shop_direct(peer, &ip, pk).await {
+                Ok(conn) => {
+                    log::info!("Connected to shop station {} directly at {}", peer, ip);
+                    return Ok((
+                        (conn, true, Some(pk.to_vec()), None, "TCP"),
+                        (0, "".to_owned()),
+                        false,
+                    ));
+                }
+                Err(err) => log::info!(
+                    "Direct LAN connection to shop station {} at {} failed ({}), using the normal route",
+                    peer,
+                    ip,
+                    err
+                ),
+            }
+        }
         // to-do: remember the port for each peer, so that we can retry easier
         if hbb_common::is_ip_str(peer) {
             return Ok((
@@ -1671,7 +1693,6 @@ impl Client {
         // Without a trusted identity (absent, or unverifiable under our configured root) no
         // binding is possible at all; WebRTC then proceeds like TCP's non-secure fallback —
         // DTLS-encrypted but reported unsecured. TCP/UDP/relay keep their existing behavior.
-        let is_webrtc = conn.is_webrtc();
         let mut sign_pk = None;
         let mut option_pk = None;
         if !signed_id_pk.is_empty() {
@@ -1687,6 +1708,27 @@ impl Client {
                 log::error!("Handshake failed: invalid public key from rendezvous server");
             }
         }
+        let res = Self::secure_connection_with(peer_id, sign_pk, option_pk, conn).await;
+        // A shop station reached over a connection our server vouched for:
+        // remember its identity key for direct LAN connections later.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Ok(Some(pk)) = res.as_ref() {
+            if conn.is_secured() {
+                crate::lan::remember_shop_station_key(peer_id, pk);
+            }
+        }
+        res
+    }
+
+    /// The handshake half of [`Self::secure_connection`], once the peer's
+    /// identity key is known (or known to be missing).
+    async fn secure_connection_with(
+        peer_id: &str,
+        sign_pk: Option<sign::PublicKey>,
+        option_pk: Option<Vec<u8>>,
+        conn: &mut Stream,
+    ) -> ResultType<Option<Vec<u8>>> {
+        let is_webrtc = conn.is_webrtc();
         let sign_pk = match sign_pk {
             Some(v) => v,
             None => {
@@ -1784,6 +1826,31 @@ impl Client {
             }
         }
         Ok(option_pk)
+    }
+
+    /// Opens an encrypted direct LAN connection to shop station `peer` at `ip`,
+    /// checking that it holds the identity key `pk` remembered for it.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    async fn connect_shop_direct(peer: &str, ip: &str, pk: [u8; 32]) -> ResultType<Stream> {
+        const SHOP_DIRECT_TIMEOUT: u64 = 3_000;
+        let addr = std::net::SocketAddr::new(
+            base::shop::parse_ip(ip).ok_or_else(|| anyhow!("invalid address {}", ip))?,
+            base::shop::shop_direct_port(),
+        );
+        let mut conn = connect_tcp_local(addr, None, SHOP_DIRECT_TIMEOUT).await?;
+        Self::secure_connection_with(
+            peer,
+            Some(sign::PublicKey(pk)),
+            Some(pk.to_vec()),
+            &mut conn,
+        )
+        .await?;
+        if !conn.is_secured() {
+            // Wrong ID or a new identity key (reinstalled station): the normal
+            // route checks it through the Timedesk server and updates the key.
+            bail!("station identity did not match");
+        }
+        Ok(conn)
     }
 
     /// Request a relay connection to the server.
@@ -2831,6 +2898,8 @@ struct ConnToken {
 /// Login config handler for [`Client`].
 #[derive(Default)]
 pub struct LoginConfigHandler {
+    /// This session logged in with the shop's signed login (`base::shop`).
+    pub shop_login: bool,
     id: String,
     pub conn_type: ConnType,
     pub is_terminal_admin: bool,
@@ -3916,6 +3985,27 @@ impl LoginConfigHandler {
         msg_out
     }
 
+    /// Sets the remote TimeDesk Host's server password (`base::server_password`).
+    pub fn set_server_password(&self, password: String) -> Message {
+        let mut misc = Misc::new();
+        misc.set_set_server_password(password);
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        msg_out
+    }
+
+    /// Asks the remote PC to join this timer PC's shop (`base::shop`).
+    pub fn shop_pair(&self, public_key: String) -> Message {
+        let mut misc = Misc::new();
+        misc.set_shop_pair(ShopPair {
+            public_key,
+            ..Default::default()
+        });
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        msg_out
+    }
+
     pub fn restart_remote_device(&self) -> Message {
         let mut misc = Misc::new();
         misc.set_restart_remote_device(true);
@@ -4720,6 +4810,46 @@ pub async fn handle_hash(
             lc.write().unwrap().password_source = PasswordSource::SharedAb(shared_password);
         }
     }
+    // Shop station found on the LAN: this shop server signs the station's
+    // challenge instead of sending a password. Nothing is saved, and on any
+    // machine without the shop secret key this is `None`.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let shop_login = if password.is_empty()
+        // Only to a station whose identity key was verified and that this
+        // connection is encrypted to, so nobody in between can take it over.
+        && peer.is_secured()
+        && !lc.read().unwrap().skips_saved_password()
+        // Terminal-as-admin needs OS credentials typed in; leave it alone.
+        && !(lc.read().unwrap().is_terminal_admin
+            && lc.read().unwrap().conn_type.eq(&ConnType::TERMINAL))
+    {
+        let id = lc.read().unwrap().id.clone();
+        crate::lan::shop_login_for(&id, &hash.salt, &hash.challenge)
+    } else {
+        None
+    };
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let shop_login: Option<Vec<u8>> = None;
+    if let Some(shop_login) = shop_login {
+        log::info!("Logging in to shop station with the shop key");
+        lc.write().unwrap().password_source = Default::default();
+        lc.write().unwrap().shop_login = true;
+        if let Err(error) = send_login(
+            lc.clone(),
+            String::new(),
+            String::new(),
+            shop_login,
+            trust,
+            peer,
+        )
+        .await
+        {
+            interface.on_error(&error.to_string());
+            return false;
+        }
+        lc.write().unwrap().hash = hash;
+        return true;
+    }
     // peer config password
     if password.is_empty() {
         password = lc.read().unwrap().config.password.clone();
@@ -4870,6 +5000,7 @@ pub async fn handle_login_from_ui(
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> ResultType<()> {
+    lc.write().unwrap().shop_login = false;
     let mut hash_password = if password.is_empty() {
         let mut password2 = lc.read().unwrap().password.clone();
         if password2.is_empty() {

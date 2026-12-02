@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -60,9 +61,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   final GlobalKey _childKey = GlobalKey();
   final _permanentPasswordSet = false.obs;
   final _showPermanentPassword = false.obs;
-  // TimeDesk Host: the permanent password card turns into the Set password
-  // form in place; a separate window took seconds to start.
-  final _editingPassword = false.obs;
+  // TimeDesk Host: the server password (LAN only) and whether it is still
+  // the default "1".
+  final _serverPasswordDefault = bind.mainServerPasswordIsDefault().obs;
+  final _editingServerPassword = false.obs;
+  final _showServerPassword = false.obs;
 
   @override
   Widget build(BuildContext context) {
@@ -188,26 +191,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ],
       ).paddingOnly(left: 12, right: 24, top: 8, bottom: 14),
       _buildAddressCard(context),
+      if (bind.mainServerPasswordEnabled())
+        Obx(() {
+          _fitHostWindowAfterFrame();
+          return _hostCard(
+              context,
+              _editingServerPassword.value
+                  ? ServerPasswordForm(onDone: () {
+                      _editingServerPassword.value = false;
+                      _serverPasswordDefault.value =
+                          bind.mainServerPasswordIsDefault();
+                    }).paddingOnly(left: 12, top: 10, right: 12, bottom: 10)
+                  : _buildServerPasswordRow(context));
+        }),
       Obx(() {
         _fitHostWindowAfterFrame();
         if (!_showPermanentPassword.value) return const SizedBox.shrink();
-        return _hostCard(
-            context,
-            _editingPassword.value
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(translate('Set permanent password').toUpperCase(),
-                          style: _macCaption(context).copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.9)),
-                      const SizedBox(height: 10),
-                      HostPasswordForm(
-                          onDone: () => _editingPassword.value = false),
-                    ],
-                  ).paddingOnly(left: 12, top: 10, right: 12, bottom: 10)
-                : _buildPermanentPasswordRow(context));
+        return _hostCard(context, _buildPermanentPasswordRow(context));
       }),
       _buildPermanentPasswordToggle(context),
       helpCards.paddingSymmetric(horizontal: 10),
@@ -505,7 +505,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   // TimeDesk Host: the permanent password is never shown, only whether one
-  // is set, so it is not mistaken for the one-time password above.
+  // is set, so it is not mistaken for the one-time password above. Only
+  // Timelapse Admin sets it (src/timedesk_checkin.rs), so there is no edit button.
   Widget _buildPermanentPasswordRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
@@ -524,11 +525,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   maxLines: 1,
                 ),
               ),
-              if (!bind.isDisableSettings())
-                _boxIconButton(context,
-                    icon: Icons.edit_outlined,
-                    tooltip: 'Set permanent password',
-                    onTap: () => _editingPassword.value = true),
             ],
           ),
           Obx(() => Text(
@@ -539,6 +535,57 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)
                     : _macCaption(context).copyWith(fontSize: 13),
               ).marginOnly(top: 4)),
+        ],
+      ),
+    );
+  }
+
+  // Server password: what PCs on this LAN type to open this PC. Masked, but a
+  // click reveals it because the shop sets and uses it.
+  Widget _buildServerPasswordRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: AutoSizeText(
+                  translate("Server password").toUpperCase(),
+                  style: _macCaption(context).copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.9),
+                  maxLines: 1,
+                ),
+              ),
+              _boxIconButton(context,
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Change server password',
+                  onTap: () => _editingServerPassword.value = true),
+            ],
+          ),
+          _serverPasswordDefault.value
+              ? Text(
+                  translate('"1" (default). Choose your own.'),
+                  style: _macCaption(context).copyWith(fontSize: 13),
+                ).marginOnly(top: 4)
+              : InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: _showServerPassword.toggle,
+                  child: Text(
+                    _showServerPassword.value
+                        ? bind.mainGetServerPassword()
+                        : '●●●●●●  ${translate("Set")}',
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                ).marginOnly(top: 4),
+          Text(
+            translate('PCs on this LAN open this PC with it.'),
+            style: _macCaption(context).copyWith(fontSize: 11),
+          ).marginOnly(top: 2),
         ],
       ),
     );
@@ -862,6 +909,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       if (bind.isIncomingOnly()) {
         _permanentPasswordSet.value =
             (await bind.mainGetCommon(key: "permanent-password-set")) == "true";
+        _serverPasswordDefault.value = bind.mainServerPasswordIsDefault();
         final notice = await bind.mainGetOption(key: 'timedesk-notice');
         if (notice != timedeskNotice) {
           timedeskNotice = notice;
@@ -1143,7 +1191,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildNavRail(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     Widget item(IconData icon, String label, VoidCallback onTap,
-        {int? index}) {
+        {int? index, String? svg}) {
       return Obx(() {
         final selected = _navIndex.value == index;
         return InkWell(
@@ -1168,11 +1216,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ),
             child: Column(
               children: [
-                Icon(icon,
-                    size: 18,
-                    color: selected
-                        ? Theme.of(context).colorScheme.primary
-                        : _macCaption(context).color),
+                svg == null
+                    ? Icon(icon,
+                        size: 18,
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary
+                            : _macCaption(context).color)
+                    : SvgPicture.asset(svg,
+                        width: 18,
+                        height: 18,
+                        colorFilter: selected
+                            ? null
+                            : ColorFilter.mode(
+                                _macCaption(context).color ?? Colors.grey,
+                                BlendMode.srcIn)),
                 const SizedBox(height: 3),
                 Text(translate(label),
                     style: _macCaption(context).copyWith(
@@ -1198,7 +1255,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Column(
         children: [
           item(Icons.link_rounded, 'Connect', () => _navIndex.value = 0,
-              index: 0),
+              index: 0, svg: 'assets/icon.svg'),
           item(Icons.desktop_windows_outlined, 'Devices',
               () => _navIndex.value = 1,
               index: 1),
@@ -1272,10 +1329,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           : status == SvcStatus.connecting
               ? 'connecting_status'
               : ready
-                  ? 'Ready for connections'
+                  ? 'Ready'
                   : 'not_ready_status';
       final color = ready
-          ? Theme.of(context).colorScheme.primary
+          ? const Color.fromARGB(255, 50, 190, 166)
           : status == SvcStatus.connecting
               ? kColorWarn
               : _macCaption(context).color!;
@@ -1327,7 +1384,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           model.verificationMethod != kUsePermanentPassword;
       return Container(
         margin: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
         decoration: BoxDecoration(
           color: dark ? MyTheme.macGroupDark : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -1350,7 +1407,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(translate("This device's address").toUpperCase(),
                         style: label),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(children: [
                       Flexible(
                         child: ValueListenableBuilder<TextEditingValue>(
@@ -1381,7 +1438,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             onTap: DesktopTabPage.onAddSetting),
                       ],
                     ]),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Text(
                         translate(
                             'Share the address and the code to let someone in.'),
@@ -1398,7 +1455,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(translate('One-time code').toUpperCase(),
                         style: label),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(children: [
                       Flexible(
                         child: ValueListenableBuilder<TextEditingValue>(

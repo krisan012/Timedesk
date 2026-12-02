@@ -107,4 +107,7 @@ fn main() {
         build_android_ifaddrs();
     }
     println!("cargo:rerun-if-changed=build.rs");
+    // TimeDesk auto update (src/updater/timedesk.rs): the release label and the release key's public half.
+    println!("cargo:rerun-if-env-changed=TIMEDESK_RELEASE");
+    println!("cargo:rerun-if-env-changed=TIMEDESK_UPDATE_PUBLIC_KEY");
 }
