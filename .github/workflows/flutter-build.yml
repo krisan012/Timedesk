@@ -348,7 +348,7 @@ jobs:
           # TimeDesk auto update (src/updater/timedesk.rs): the release this build reports in its check-in, and the
           # release key it trusts. Without the key the build never updates itself.
           $tag = "${{ inputs.upload-tag }}"
-          if ($tag -like "timedesk-*") { $env:TIMEDESK_RELEASE = $tag.Substring(9) }
+          if ($tag -like "timedesk-*") { $env:TIMEDESK_RELEASE = $tag.Substring(9); $env:TIMEDESK_DISPLAY_VERSION = $env:TIMEDESK_RELEASE }
           elseif ($tag -eq "nightly") { $env:TIMEDESK_RELEASE = $env:TIMEDESK_DISPLAY_VERSION }
           $env:TIMEDESK_UPDATE_PUBLIC_KEY = "${{ vars.TIMEDESK_UPDATE_PUBLIC_KEY }}"
           "TIMEDESK_RELEASE=$env:TIMEDESK_RELEASE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
