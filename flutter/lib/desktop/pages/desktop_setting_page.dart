@@ -428,8 +428,28 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
 
 //#region pages
 
+// TimeDesk Host: Settings as a popup with only the theme, language and About.
+Future<void> showHostSettings() async {
+  await gFFI.dialogManager.show((setState, close, context) {
+    return CustomAlertDialog(
+      title: Text(translate('Settings')),
+      contentBoxConstraints: const BoxConstraints(maxWidth: 420),
+      content: SizedBox(
+        width: 420,
+        height:
+            (MediaQuery.of(context).size.height - 180).clamp(200.0, 480.0),
+        child: const _General(hostOnly: true),
+      ),
+      actions: [dialogButton('Close', onPressed: close)],
+      onSubmit: close,
+      onCancel: close,
+    );
+  }, clickMaskDismiss: true, backDismiss: true);
+}
+
 class _General extends StatefulWidget {
-  const _General({Key? key}) : super(key: key);
+  final bool hostOnly;
+  const _General({Key? key, this.hostOnly = false}) : super(key: key);
 
   @override
   State<_General> createState() => _GeneralState();
@@ -444,6 +464,13 @@ class _GeneralState extends State<_General> {
   @override
   Widget build(BuildContext context) {
     final scrollController = ScrollController();
+    if (widget.hostOnly) {
+      return ListView(controller: scrollController, children: [
+        theme(),
+        _Card(title: 'Language', children: [language()]),
+        const _About(),
+      ]);
+    }
     return ListView(
       controller: scrollController,
       children: [
