@@ -185,6 +185,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             child: Align(alignment: Alignment.centerLeft, child: loadLogo()),
           ),
           const Spacer(),
+          _boxIconButton(context,
+              icon: Icons.settings_outlined,
+              tooltip: translate('Settings'), onTap: () async {
+            await showHostSettings();
+            _themeMode.value = MyTheme.getThemeModePreference();
+          }),
+          const SizedBox(width: 8),
           _buildHostThemeButton(context),
           const SizedBox(width: 8),
           _buildStatusPill(context),
